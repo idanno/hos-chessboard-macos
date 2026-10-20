@@ -1,0 +1,7 @@
+.DS_Store
+.build/
+build/
+.swiftpm/
+*.dSYM/
+# Personal game exports in the project root (fixtures live under Tests/examples).
+/*.pgn
