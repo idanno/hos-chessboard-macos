@@ -1,0 +1,31 @@
+{
+  "device_count" : 1,
+  "devices" : [
+    {
+      "manufacturer" : "ZMARTFUN",
+      "max_feature_report_size" : 0,
+      "max_input_report_size" : 32,
+      "max_output_report_size" : 1,
+      "product" : "All",
+      "product_id" : 4112,
+      "product_id_hex" : "0x1010",
+      "report_descriptor_bytes" : 27,
+      "report_descriptor_hex" : "0600ff0a01ffa1011580257f9520750809018102950109029102c0",
+      "transport" : "USB",
+      "usage" : 65281,
+      "usage_hex" : "0xff01",
+      "usage_page" : 65280,
+      "usage_page_hex" : "0xff00",
+      "vendor_id" : 2341,
+      "vendor_id_hex" : "0x0925"
+    }
+  ],
+  "devices_opened" : false,
+  "filter" : {
+    "product_id" : 4112,
+    "vendor_id" : 2341
+  },
+  "input_events_subscribed" : false,
+  "mode" : "metadata_only",
+  "schema_version" : 1
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>HOSBoard</string>
+<key>CFBundleIdentifier</key><string>com.merchant.hosboard</string>
+<key>CFBundleName</key><string>HOS Board</string>
+<key>CFBundleDisplayName</key><string>HOS Board</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>DropboxAppKey</key><string>d68y63v2luh0kxx</string>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleURLName</key><string>Dropbox sign-in</string>
+<key>CFBundleURLSchemes</key><array><string>hosboard-dropbox</string></array>
+</dict></array>
+<key>CFBundleShortVersionString</key><string>0.4.0</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>HOS Board uses Bluetooth to read moves and game positions from your ChessUp chessboard.</string>
+</dict></plist>

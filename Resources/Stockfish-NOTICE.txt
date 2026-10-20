@@ -1,0 +1,16 @@
+This app includes Stockfish 19, an unmodified separate UCI engine by the
+Stockfish developers, licensed under GNU GPL version 3 or later.
+
+Official release:
+https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+
+Official binary and matching source package:
+https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-macos-universal.tar.gz
+SHA-256: a1f0e3bcc5a6927a11fe6fc8e54a779754645f3c2bae2cf13420fd1957adaa77
+
+The engine is in Contents/MacOS/stockfish. Its license, authors, source,
+build scripts, and documentation are in Contents/Resources/Stockfish.
+The evaluation network is embedded in the binary; src/Makefile and
+scripts/net.sh identify and retrieve the matching network for rebuilding.
+
+https://stockfishchess.org/

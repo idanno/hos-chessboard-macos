@@ -1,0 +1,19 @@
+{
+  "observed_date": "2026-10-14",
+  "source": "hidutil list and ioreg -r -n All -l -w 0",
+  "manufacturer": "ZMARTFUN",
+  "product": "All",
+  "vendor_id": 2341,
+  "product_id": 4112,
+  "vendor_id_hex": "0x0925",
+  "product_id_hex": "0x1010",
+  "transport": "USB",
+  "primary_usage_page": 65280,
+  "primary_usage": 65281,
+  "max_input_report_bytes": 32,
+  "max_output_report_bytes": 1,
+  "max_feature_report_bytes": 0,
+  "report_id": 0,
+  "report_descriptor_hex": "0600ff0a01ffa1011580257f9520750809018102950109029102c0",
+  "status": "Metadata confirmed; piece decoding and LED output not yet implemented or hardware-tested."
+}
