@@ -1,0 +1,38 @@
+HOS Board for Windows - third-party notices
+
+libcbh
+Upstream: https://github.com/rolandlo/libcbh
+Revision: 9641c5c3949d8fb210b17dd9aa54455645843696
+License: GPL-2.0-or-later. See Vendor/libcbh/LICENSE.
+The separately executed cbh-reader.exe uses the supplied libcbh source.
+The supplied CbhDecoder virtual destructor patch is retained.
+The Windows helper (tools/cbh-reader.cpp) and compatibility header are also
+GPL-2.0-or-later. The Objective-C Foundation JSON wrapper was replaced with
+a C++ JSON writer. Native logic and main-line selection are retained.
+Complete corresponding helper source and rebuild instructions accompany
+the source bundle in Vendor/libcbh and tools, and each portable distribution under ChessBaseSource.
+
+Stockfish 19
+https://github.com/official-stockfish/Stockfish/releases/tag/sf_19
+GPL-3.0-or-later. Copyright the Stockfish developers.
+Official universal Windows ARM64/x64 engines are used as separate processes.
+License, authors, build sources, build scripts and release information are
+included under StockfishSource. The upstream Makefile downloads the named
+NNUE networks; embedded networks are identified by the included sources.
+Stockfish is not linked into the HOS executable.
+
+.NET and Windows SDK projections
+Microsoft .NET 10 Windows Desktop runtime is bundled for each architecture.
+The runtime LICENSE.txt and ThirdPartyNotices.txt in the distribution apply.
+Windows SDK projections are restored from Microsoft's NuGet packages.
+.NET: https://github.com/dotnet/runtime
+Windows App SDK/C#/WinRT: https://github.com/microsoft/CsWinRT
+
+ChessUp protocol
+Original interoperability implementation based on the supplied Swift source.
+Protocol references are retained in ../Sources/ChessUpProtocol.swift.
+No firmware modification, settings change, game reset or move injection is sent.
+
+The main HOS application source remains the user's supplied project and this
+Windows port; this notice does not change ownership of the user's code.
+

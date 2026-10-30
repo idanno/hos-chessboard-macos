@@ -1,0 +1,143 @@
+{
+  "architecture": "Arm64",
+  "passed": 34,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "Initial position FEN and 20 legal moves",
+      "passed": true
+    },
+    {
+      "name": "Initial perft depth 2",
+      "passed": true
+    },
+    {
+      "name": "Initial perft depth 3",
+      "passed": true
+    },
+    {
+      "name": "Initial perft depth 4",
+      "passed": true
+    },
+    {
+      "name": "Kiwipete perft depth 3",
+      "passed": true
+    },
+    {
+      "name": "Fools mate SAN and automatic result",
+      "passed": true
+    },
+    {
+      "name": "En passant removes captured pawn",
+      "passed": true
+    },
+    {
+      "name": "Pinned en passant is illegal",
+      "passed": true
+    },
+    {
+      "name": "Promotion offers four pieces",
+      "passed": true
+    },
+    {
+      "name": "FEN rejects malformed king, EP and castling metadata",
+      "passed": true
+    },
+    {
+      "name": "HID round trip, clock rejection and invalid nibbles",
+      "passed": true
+    },
+    {
+      "name": "Display accepts out-of-turn observed transfer without adjudication",
+      "passed": true
+    },
+    {
+      "name": "Lift alone does not record",
+      "passed": true
+    },
+    {
+      "name": "Display promotion completes one record",
+      "passed": true
+    },
+    {
+      "name": "Analysis rook-first castling awaits confirmation",
+      "passed": true
+    },
+    {
+      "name": "Undo synchronization prevents immediate hardware redo",
+      "passed": true
+    },
+    {
+      "name": "Manual result Undo/Redo preserves moves",
+      "passed": true
+    },
+    {
+      "name": "Recovery finds unique two-ply gap",
+      "passed": true
+    },
+    {
+      "name": "Entered recovery validates whole sequence atomically",
+      "passed": true
+    },
+    {
+      "name": "PGN variations, comments, multi-game and canonical round trip",
+      "passed": true
+    },
+    {
+      "name": "PGN rejects missing result and illegal batch",
+      "passed": true
+    },
+    {
+      "name": "Observed save/load and PGN preserve illegal positions",
+      "passed": true
+    },
+    {
+      "name": "SQLite duplicate handling, rollback, metadata and originals",
+      "passed": true
+    },
+    {
+      "name": "Cloud union, integrity and schema match",
+      "passed": true
+    },
+    {
+      "name": "ChessUp fragmented and combined frames and acknowledgments",
+      "passed": true
+    },
+    {
+      "name": "UCI line parsing score orientation and legal PV",
+      "passed": true
+    },
+    {
+      "name": "Performance requires setup and accepts only the exact next position",
+      "passed": true
+    },
+    {
+      "name": "Guidance includes castling rook, en-passant capture and promotion squares",
+      "passed": true
+    },
+    {
+      "name": "CBH fixture ManyPromotions.cbh",
+      "passed": true
+    },
+    {
+      "name": "CBH fixture NonStandardStart.cbh",
+      "passed": true
+    },
+    {
+      "name": "CBH fixture BielMTO.cbh",
+      "passed": true
+    },
+    {
+      "name": "CBH fixture StandardMissingPop.cbh",
+      "passed": true
+    },
+    {
+      "name": "CBH fixture WithVariations.cbh",
+      "passed": true
+    },
+    {
+      "name": "Bundled Stockfish UCI handshake",
+      "passed": true
+    }
+  ]
+}

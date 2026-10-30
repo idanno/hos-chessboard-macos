@@ -1,0 +1,12 @@
+.tools/
+build/
+src/bin/
+src/obj/
+Data/
+*.user
+
+*.pdb
+*.exe
+*.dll
+*.zip
+__pycache__/

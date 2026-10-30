@@ -1,0 +1,54 @@
+{
+  "date": "2026-10-26",
+  "system": "Windows 11 ARM64, build 26200",
+  "binaries": {
+    "ARM64": {
+      "HOS Board.exe": "0xaa64",
+      "cbh-reader.exe": "0xaa64",
+      "stockfish.exe": "0xaa64",
+      "coreclr.dll": "0xaa64"
+    },
+    "x64": {
+      "HOS Board.exe": "0x8664",
+      "cbh-reader.exe": "0x8664",
+      "stockfish.exe": "0x8664",
+      "coreclr.dll": "0x8664"
+    }
+  },
+  "tests": {
+    "ARM64": {
+      "passed": 34,
+      "failed": 0,
+      "execution": "native ARM64"
+    },
+    "x64": {
+      "passed": 34,
+      "failed": 0,
+      "execution": "Windows x64 emulation on ARM64"
+    }
+  },
+  "liveHOS": {
+    "vid": "0925",
+    "pid": "1010",
+    "inputReportBytes": 33,
+    "outputReportBytes": 2,
+    "physicalHalfMovesRecorded": 10,
+    "autosaveAndRestart": "passed; no duplicate moves",
+    "Stockfish": "live analysis produced e2e3 as best move",
+    "LEDConfirmation": "User confirmed e2 and e3 flashing in turn",
+    "finalPlacement": "rnbqk2r/ppppp1bp/6p1/5pB1/2PPn3/2N2N2/PP2PPPP/R2QKB1R"
+  },
+  "independentRulesComparison": {
+    "oracle": "python-chess 1.11.2",
+    "positions": 903,
+    "legalMoveCases": 28550,
+    "mismatches": 0
+  },
+  "unverified": [
+    "Physical Intel/AMD PC",
+    "ChessUp Bluetooth hardware on Windows",
+    "Dropbox authorization and actual account merge",
+    "Full physical special-move rehearsal"
+  ],
+  "recordingPreservation": "SQLite online backup and current-game.json copied to local ARM64 Data; release ZIPs exclude personal Data."
+}

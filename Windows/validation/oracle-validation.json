@@ -1,0 +1,8 @@
+{
+  "reference": "python-chess 1.11.2",
+  "seed": 10262026,
+  "positions": 903,
+  "legal_moves_san_and_successors": 28550,
+  "mismatches": 0,
+  "failures": []
+}

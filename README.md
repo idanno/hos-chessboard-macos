@@ -1,4 +1,6 @@
-# HOS Chessboard for macOS
+# HOS Chessboard for macOS and Windows 11
+
+The **Windows 11 ARM64 and Intel/AMD x64 port** is in [Windows](Windows/README.md), with build scripts, tests, and third-party sources. This `windows-11` branch includes the Windows port alongside the original macOS application. The instructions below describe the macOS build.
 
 A native SwiftUI app for the House of Staunton / Zmartfun sensory chessboard with LEDs, with an additional ChessUp Bluetooth connection. It has three modes: **Display** for an unassisted live board view, **Analysis** for reviewing games in memory, and **Performance** for playing through a loaded game. HOS USB communication uses Apple's user-space IOKit HID APIs; ChessUp uses CoreBluetooth.
 
