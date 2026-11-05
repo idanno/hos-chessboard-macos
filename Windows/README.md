@@ -1,12 +1,14 @@
 # HOS Board for Windows 11
 
-Windows 11 ARM64 and Intel/AMD x64 port of HOS Board, version 0.4.0. The original macOS application remains at the repository root. The interface and operating-system integrations have been rewritten in C#/.NET. Chess rules, recording semantics, protocol behavior, PGN format and the CBH reader are derived from the supplied source.
+Windows 11 ARM64 and Intel/AMD x64 port of HOS Board, version 0.4.1. The original macOS application remains at the repository root. The interface and operating-system integrations have been rewritten in C#/.NET. Chess rules, recording semantics, protocol behavior, PGN format and the CBH reader are derived from the supplied source.
 
 ## Run
 
 Use **HOS-Board-ARM64** on an ARM Windows 11 PC, or **HOS-Board-x64** on an Intel/AMD 64-bit Windows 11 PC. Open **HOS Board.exe**. Keep all files in its folder together. Each build includes its own .NET runtime, Stockfish 19 and CBH converter.
 
 These are portable builds. Recordings, SQLite library, preferences and encrypted Dropbox credentials are stored in the **Data** folder beside the executable. Back up this folder before replacing an installation. A new Data folder is created at first launch. Personal recordings and credentials are not part of this source tree.
+
+HOS Board keeps the computer and display awake while its window is open, including when minimized. Closing the app returns control to your usual Windows idle timers.
 
 The app starts in Display. Select HOS USB or ChessUp Bluetooth and use Reconnect as needed. Only the selected transport runs. HOS uses the standard Windows HID driver, vendor 0925 / product 1010. No firmware update or replacement USB driver is performed.
 
