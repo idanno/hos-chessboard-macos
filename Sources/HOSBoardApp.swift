@@ -1,5 +1,7 @@
 import SwiftUI
+#if os(macOS)
 import AppKit
+#endif
 import Combine
 import UniformTypeIdentifiers
 
@@ -18,10 +20,10 @@ final class AppModel: ObservableObject {
     let transport: BoardTransportCoordinator
     @Published private(set) var selectedBoardSource: BoardSource
     var supportsSquareLEDs: Bool { transport.supportsSquareLEDs }
-    let game = GameSession()
+    let game: GameSession
     let study = GameStudy()
     let engine = EngineAnalysis()
-    let library = GameLibrary()
+    let library: GameLibrary
     @MainActor lazy var dropboxAuth = DropboxAuth()
     @MainActor lazy var dropboxSync: DropboxSync = {
         let auth = dropboxAuth
@@ -79,6 +81,11 @@ final class AppModel: ObservableObject {
         refreshAnalysis()
     }
     func refreshAnalysis() {
+#if os(iOS)
+        // Transport teardown publishes session changes asynchronously. Those
+        // callbacks must not restart an engine after the scene backgrounds.
+        guard !backgrounded else { return }
+#endif
         guard mode == .analysis, let state = analysisState else { engine.analyze(state: nil); updateLights(); return }
         let start: String
         let moves: [String]
@@ -99,7 +106,16 @@ final class AppModel: ObservableObject {
     }
     private var observations = Set<AnyCancellable>()
     private var started = false
+#if os(macOS)
     private var importPanel: NSOpenPanel?
+#else
+    @Published var showingImporter = false
+    @Published var exportDocument: PGNDocument?
+    @Published var showingExporter = false
+    @Published var exportFilename = "Saved game.pgn"
+    @Published private(set) var bluetoothEnabled = false
+    private var backgrounded = false
+#endif
     private var activeLights: [Int] = []
     private var diagnosticPath: String? {
         let args = CommandLine.arguments
@@ -107,7 +123,10 @@ final class AppModel: ObservableObject {
         return args[i + 1]
     }
 
-    init() {
+    init(game: GameSession = GameSession(), library: GameLibrary = GameLibrary()) {
+        self.game = game
+        self.library = library
+#if os(macOS)
         let source = UserDefaults.standard.string(forKey: "selectedBoardSource")
             .flatMap(BoardSource.init(rawValue:)) ?? .hos
         selectedBoardSource = source
@@ -117,6 +136,19 @@ final class AppModel: ObservableObject {
             case .chessUp: return ChessUpTransport()
             }
         }
+#else
+        let savedSource = UserDefaults.standard.string(forKey: "iPadSelectedBoardSource").flatMap(BoardSource.init(rawValue:))
+        let source = savedSource.flatMap { BoardSource.availableSources.contains($0) ? $0 : nil } ?? .chessUp
+        selectedBoardSource = source
+        transport = BoardTransportCoordinator(source: source) { source in
+#if HOS_USB_DRIVER
+            if source == .hos { return HOSUSBTransport() }
+#endif
+            return ChessUpTransport()
+        }
+        bluetoothEnabled = !CommandLine.arguments.contains("--ui-testing") && UserDefaults.standard.bool(forKey: "iPadBluetoothEnabled")
+        status = source == .hos ? "Looking for the HOS USB driver…" : "On-screen play · Connect ChessUp to record a board game."
+#endif
         study.setSquareLEDsAvailable(transport.supportsSquareLEDs)
         game.setObservationOnly(true)
         game.onSaveToLibrary = { [weak self] pgn, source in
@@ -158,8 +190,42 @@ final class AppModel: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
+#if os(iOS)
+        guard selectedBoardSource == .hos || bluetoothEnabled else { return }
+#endif
         transport.start()
     }
+#if os(iOS)
+    func setBluetoothEnabled(_ enabled: Bool) {
+        bluetoothEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "iPadBluetoothEnabled")
+        guard selectedBoardSource == .chessUp else { return }
+        error = nil
+        if enabled {
+            started = true
+            transport.start()
+        } else {
+            study.pause()
+            transport.stop()
+            status = "On-screen play · Connect ChessUp to record a board game."
+        }
+    }
+
+    func suspend() {
+        backgrounded = true
+        study.pause()
+        transport.stop()
+        engine.stop()
+        game.cancelPending()
+        started = false
+    }
+
+    func resume() {
+        backgrounded = false
+        start()
+        refreshAnalysis()
+    }
+#endif
     func setMode(_ value: AppMode) {
         guard value != mode else { return }
         // Cancel physical output before changing the visible mode.
@@ -211,18 +277,41 @@ final class AppModel: ObservableObject {
     }
     func reconnect() {
         error = nil
+#if os(iOS)
+        if selectedBoardSource == .chessUp && !bluetoothEnabled { setBluetoothEnabled(true); return }
+#endif
         transport.reconnect()
     }
     func selectBoardSource(_ source: BoardSource) {
+#if os(iOS)
+        guard BoardSource.availableSources.contains(source) else { return }
+#endif
         guard source != selectedBoardSource else { return }
         selectedBoardSource = source
+#if os(iOS)
+        UserDefaults.standard.set(source.rawValue, forKey: "iPadSelectedBoardSource")
+#else
         UserDefaults.standard.set(source.rawValue, forKey: "selectedBoardSource")
+#endif
         error = nil
+#if os(iOS)
+        // Stop before selecting so a disabled Bluetooth preference cannot briefly
+        // start discovery while switching away from USB.
+        transport.stop()
+#endif
         transport.select(source)
+#if os(iOS)
+        if !backgrounded && (source == .hos || bluetoothEnabled) { transport.start() }
+        else { status = "On-screen play · Connect ChessUp to record a board game." }
+#endif
         study.setSquareLEDsAvailable(transport.supportsSquareLEDs)
         writeDiagnostics()
     }
     func openPGN(savedGames: Bool = false) {
+#if os(iOS)
+        guard !library.importing else { return }
+        showingImporter = true
+#else
         guard importPanel == nil, !library.importing else { return }
         let panel = NSOpenPanel()
         importPanel = panel
@@ -268,7 +357,42 @@ final class AppModel: ObservableObject {
                 }
             }
     }
+#endif
     }
+#if os(iOS)
+    func importPGN(from url: URL) {
+        guard !library.importing else { return }
+        error = nil
+        library.importing = true
+        library.error = nil
+        library.message = "Reading \(url.lastPathComponent)…"
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let imported = try GameImport.read(url)
+                try self.library.add(imported.games, source: url.lastPathComponent, originalPGN: imported.originalPGN)
+                DispatchQueue.main.async {
+                    self.library.importing = false
+                    if let first = imported.games.first { self.study.load(first) }
+                    self.setAnalysisLive(false)
+                    self.setMode(.analysis)
+                    self.showingLibrary = false
+                    self.importMessage = self.library.message
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.library.importing = false
+                    self.library.error = error.localizedDescription
+                    self.library.message = nil
+                    self.importMessage = error.localizedDescription
+                    self.error = error.localizedDescription
+                }
+            }
+        }
+    }
+#endif
     func openLibraryGame(_ entry: LibraryEntry, mode: AppMode) {
         do {
             let parsed = try PGNGame.parse(library.pgn(id: entry.id))[0]
@@ -292,6 +416,13 @@ final class AppModel: ObservableObject {
         }
     }
     func exportLibraryGame(_ entry: LibraryEntry, original: Bool = false) {
+#if os(iOS)
+        do {
+            exportDocument = PGNDocument(pgn: try library.pgn(id: entry.id, originalImport: original))
+            exportFilename = original ? "Original import.pgn" : "Saved game.pgn"
+            showingExporter = true
+        } catch { library.error = error.localizedDescription }
+#else
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "pgn") ?? .plainText]
         panel.nameFieldStringValue = original ? "Original import.pgn" : "Saved game.pgn"
@@ -302,6 +433,7 @@ final class AppModel: ObservableObject {
                 self.library.message = "Exported \(url.lastPathComponent)"
             } catch { self.library.error = error.localizedDescription }
         }
+#endif
     }
     func loadCurrentGame() {
         do {
@@ -331,6 +463,7 @@ let boardInk = Color(red: 0.15, green: 0.19, blue: 0.18)
 let boardMuted = Color(red: 0.43, green: 0.47, blue: 0.44)
 private let paper = Color(red: 0.965, green: 0.96, blue: 0.935)
 
+#if os(macOS)
 struct ContentView: View {
     @ObservedObject var model: AppModel
     @AppStorage("boardFlipped") private var flipped = false
@@ -521,6 +654,8 @@ struct ContentView: View {
     }
 }
 
+#endif
+
 struct ChessBoardView: View {
     let position: BoardPosition?
     let flipped: Bool
@@ -661,6 +796,7 @@ struct ChessBoardView: View {
                 }
             }
             .background {
+#if os(macOS)
                 // Use the full geometry, including rank/file labels, for the
                 // same coordinate space as piece dragging and arrow rendering.
                 BoardArrowInput(cell: cell, flipped: flipped,
@@ -668,6 +804,7 @@ struct ChessBoardView: View {
                                 contextID: arrowContext, resetToken: arrowResetToken,
                                 preview: onArrowPreview, commit: onArrowCommit)
                     .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+#endif
             }
         }
         .coordinateSpace(name: "chessboard")
@@ -736,6 +873,7 @@ struct ChessBoardView: View {
     }
 }
 
+#if os(macOS)
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
@@ -769,3 +907,4 @@ struct HOSBoardApp: App {
             }
     }
 }
+#endif

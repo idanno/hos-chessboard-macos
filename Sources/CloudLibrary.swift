@@ -38,6 +38,37 @@ struct CloudLibrarySnapshot: Codable, Equatable {
     let games: [CloudGame]
     let imports: [CloudImport]
 
+    /// Validation replays every PGN, and a single merge run validates the same
+    /// immutable snapshots repeatedly. Snapshot values are copied freely, so
+    /// the memoized result lives in a shared reference cell; content never
+    /// changes after construction. The memo stores plain arrays rather than a
+    /// snapshot so a returned value cannot retain its own memo.
+    private final class ValidationMemo: @unchecked Sendable {
+        private let lock = NSLock()
+        private var memo: (games: [CloudGame], imports: [CloudImport], summaries: [String: GameSummary])?
+
+        func validated(
+            _ compute: () throws -> ([CloudGame], [CloudImport], [String: GameSummary])
+        ) rethrows -> (snapshot: CloudLibrarySnapshot, summaries: [String: GameSummary]) {
+            lock.lock()
+            defer { lock.unlock() }
+            if let memo {
+                return (CloudLibrarySnapshot(games: memo.games, imports: memo.imports), memo.summaries)
+            }
+            let (games, imports, summaries) = try compute()
+            memo = (games, imports, summaries)
+            return (CloudLibrarySnapshot(games: games, imports: imports), summaries)
+        }
+    }
+
+    private var validationMemo = ValidationMemo()
+
+    private enum CodingKeys: String, CodingKey { case version, games, imports }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.version == rhs.version && lhs.games == rhs.games && lhs.imports == rhs.imports
+    }
+
     init(version: Int = Self.currentVersion, games: [CloudGame] = [], imports: [CloudImport] = []) {
         self.version = version
         self.games = games
@@ -87,7 +118,7 @@ struct CloudLibrarySnapshot: Codable, Equatable {
         }
         let result = Self(games: allGames.values.sorted { $0.fingerprint < $1.fingerprint },
                           imports: allImports.values.sorted { $0.id < $1.id })
-        try result.checkContentSize()
+        try Self.checkContentSize(of: result.games, imports: result.imports)
         return result
     }
 
@@ -100,45 +131,47 @@ struct CloudLibrarySnapshot: Codable, Equatable {
     }
 
     func validated() throws -> (snapshot: Self, summaries: [String: GameSummary]) {
-        guard version == Self.currentVersion else {
-            throw CloudLibraryError(message: "This Dropbox games database uses an unsupported format (version \(version)). No games were changed.")
+        try validationMemo.validated { [version, games, imports] in
+            guard version == Self.currentVersion else {
+                throw CloudLibraryError(message: "This Dropbox games database uses an unsupported format (version \(version)). No games were changed.")
+            }
+            try Self.checkContentSize(of: games, imports: imports)
+            var checkedImports: [String: CloudImport] = [:]
+            for imported in imports {
+                guard imported.id == Self.fingerprint(imported.originalPGN) else {
+                    throw CloudLibraryError(message: "An original import failed its integrity check. No games were changed.")
+                }
+                guard checkedImports[imported.id] == nil else {
+                    throw CloudLibraryError(message: "The Dropbox games database contains a repeated import identity. No games were changed.")
+                }
+                do { _ = try PGNGame.parse(imported.originalPGN) }
+                catch { throw CloudLibraryError(message: "An original import is invalid: \(error.localizedDescription)") }
+                checkedImports[imported.id] = imported
+            }
+            var checkedGames: [String: CloudGame] = [:]
+            var summaries: [String: GameSummary] = [:]
+            for game in games {
+                guard game.fingerprint == Self.fingerprint(game.pgn) else {
+                    throw CloudLibraryError(message: "A game failed its integrity check. No games were changed.")
+                }
+                guard checkedGames[game.fingerprint] == nil else {
+                    throw CloudLibraryError(message: "The Dropbox games database contains a repeated game identity. No games were changed.")
+                }
+                if let importID = game.importID, checkedImports[importID] == nil {
+                    throw CloudLibraryError(message: "A game is missing its original import. No games were changed.")
+                }
+                let parsed: [PGNGame]
+                do { parsed = try PGNGame.parse(game.pgn) }
+                catch { throw CloudLibraryError(message: "A game is invalid: \(error.localizedDescription)") }
+                guard parsed.count == 1, let parsedGame = parsed.first, parsedGame.pgn == game.pgn else {
+                    throw CloudLibraryError(message: "A Dropbox game is not in the supported canonical PGN format. No games were changed.")
+                }
+                checkedGames[game.fingerprint] = game
+                summaries[game.fingerprint] = GameSummary(tags: parsedGame.tags, result: parsedGame.result.rawValue, plies: parsedGame.moves.count)
+            }
+            return (checkedGames.values.sorted { $0.fingerprint < $1.fingerprint },
+                    checkedImports.values.sorted { $0.id < $1.id }, summaries)
         }
-        try checkContentSize()
-        var checkedImports: [String: CloudImport] = [:]
-        for imported in imports {
-            guard imported.id == Self.fingerprint(imported.originalPGN) else {
-                throw CloudLibraryError(message: "An original import failed its integrity check. No games were changed.")
-            }
-            guard checkedImports[imported.id] == nil else {
-                throw CloudLibraryError(message: "The Dropbox games database contains a repeated import identity. No games were changed.")
-            }
-            do { _ = try PGNGame.parse(imported.originalPGN) }
-            catch { throw CloudLibraryError(message: "An original import is invalid: \(error.localizedDescription)") }
-            checkedImports[imported.id] = imported
-        }
-        var checkedGames: [String: CloudGame] = [:]
-        var summaries: [String: GameSummary] = [:]
-        for game in games {
-            guard game.fingerprint == Self.fingerprint(game.pgn) else {
-                throw CloudLibraryError(message: "A game failed its integrity check. No games were changed.")
-            }
-            guard checkedGames[game.fingerprint] == nil else {
-                throw CloudLibraryError(message: "The Dropbox games database contains a repeated game identity. No games were changed.")
-            }
-            if let importID = game.importID, checkedImports[importID] == nil {
-                throw CloudLibraryError(message: "A game is missing its original import. No games were changed.")
-            }
-            let parsed: [PGNGame]
-            do { parsed = try PGNGame.parse(game.pgn) }
-            catch { throw CloudLibraryError(message: "A game is invalid: \(error.localizedDescription)") }
-            guard parsed.count == 1, let parsedGame = parsed.first, parsedGame.pgn == game.pgn else {
-                throw CloudLibraryError(message: "A Dropbox game is not in the supported canonical PGN format. No games were changed.")
-            }
-            checkedGames[game.fingerprint] = game
-            summaries[game.fingerprint] = GameSummary(tags: parsedGame.tags, result: parsedGame.result.rawValue, plies: parsedGame.moves.count)
-        }
-        return (Self(games: checkedGames.values.sorted { $0.fingerprint < $1.fingerprint },
-                     imports: checkedImports.values.sorted { $0.id < $1.id }), summaries)
     }
 
     private static func precedes(_ first: CloudGame, _ second: CloudGame) -> Bool {
@@ -149,7 +182,7 @@ struct CloudLibrarySnapshot: Codable, Equatable {
         return first.importID! < second.importID!
     }
 
-    private func checkContentSize() throws {
+    private static func checkContentSize(of games: [CloudGame], imports: [CloudImport]) throws {
         var remaining = Self.maximumBytes
         func include(_ text: String) throws {
             let count = text.utf8.count

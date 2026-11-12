@@ -1,6 +1,8 @@
-# HOS Chessboard for macOS
+# HOS Chessboard for macOS and iPad
 
-A native SwiftUI app for the House of Staunton / Zmartfun sensory chessboard with LEDs, with an additional ChessUp Bluetooth connection. It has three modes: **Display** for an unassisted live board view, **Analysis** for reviewing games in memory, and **Performance** for playing through a loaded game. HOS USB communication uses Apple's user-space IOKit HID APIs; ChessUp uses CoreBluetooth.
+A native SwiftUI app for the House of Staunton / Zmartfun sensory chessboard with LEDs, with an additional ChessUp Bluetooth connection. It has three modes: **Display** for an unassisted live board view, **Analysis** for reviewing games in memory, and **Performance** for playing through a loaded game. On macOS, HOS USB communication uses Apple's user-space IOKit HID APIs; ChessUp uses CoreBluetooth.
+
+The native **iPad app** shares the chess rules, recorder, game library, and ChessUp Bluetooth connection, with a touch interface, Files import/export, and Dropbox library merging. Open `HOSBoard.xcodeproj` and select **HOSBoard-iPad**, or run `make ios`. See [iPad setup and controls](docs/ios.md) for device signing, installation, and platform differences. The optional **HOSBoard-iPad-USB** scheme adds a USBDriverKit connection for M-series iPads; it requires an eligible Apple Developer Program team and still needs hardware validation. See [direct HOS USB setup](docs/ios-usb.md). Direct ChessBase imports remain available on the Mac.
 
 ## Build and open the app
 

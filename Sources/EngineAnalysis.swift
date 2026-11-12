@@ -27,8 +27,10 @@ struct EngineLine: Identifiable, Equatable {
             let whiteScore = Double(scoreValue) * (state.whiteToMove ? 1 : -1)
             score = String(format: "%+.2f", (whiteScore == 0 ? 0 : whiteScore) / 100)
         case "mate":
-            let positive = state.whiteToMove ? scoreValue >= 0 : scoreValue <= 0
-            score = "\(positive ? "+" : "−")M\(scoreValue.magnitude)"
+            // A negative distance or mate 0 means the side to move is (or is
+            // being) mated; scores display from White's perspective.
+            let whiteIsMated = scoreValue > 0 ? !state.whiteToMove : state.whiteToMove
+            score = "\(whiteIsMated ? "−" : "+")M\(scoreValue.magnitude)"
         default: return nil
         }
         var position = state
@@ -58,8 +60,46 @@ struct EngineLine: Identifiable, Equatable {
     }
 }
 
+/// Stockfish emits MultiPV lines in rank order, but an unfinished iteration may
+/// mix the current depth with a previous-depth alternative. Keep each emission
+/// separate so it cannot replace one rank in a previously published result.
+struct EngineLineBatch {
+    private var pending: [EngineLine] = []
+    private var latestDepth = 0
+
+    mutating func receive(_ text: String, state: ChessState, expectedCount: Int) -> [EngineLine]? {
+        let words = text.split(separator: " ")
+        guard words.first == "info", let index = words.firstIndex(of: "multipv"),
+              index + 1 < words.count, let rank = Int(words[index + 1]),
+              (1...2).contains(rank), (1...2).contains(expectedCount) else { return nil }
+        // Even an inexact/bounded rank one starts a new output batch. Its score
+        // is not usable, and neither is a later rank without its exact first row.
+        if rank == 1 { pending.removeAll(keepingCapacity: true) }
+        guard let depth = EngineLine.depth(in: text), depth >= latestDepth,
+              let candidate = EngineLine.parse(text, state: state) else {
+            pending.removeAll(keepingCapacity: true)
+            return nil
+        }
+        guard rank == pending.count + 1,
+              pending.first.map({ $0.depth == candidate.depth }) ?? true else {
+            pending.removeAll(keepingCapacity: true)
+            return nil
+        }
+        pending.append(candidate)
+        guard pending.count == expectedCount else { return nil }
+        let batch = pending
+        pending.removeAll(keepingCapacity: true)
+        // An alternative must start with a different legal move. Keep the last
+        // complete result if the engine stops during an inconsistent update.
+        guard Set(batch.compactMap { $0.moves.first?.uci }).count == expectedCount else { return nil }
+        latestDepth = candidate.depth
+        return batch
+    }
+}
+
 /// Each position gets an isolated UCI process. Generation checks reject late output
 /// after navigation; reading and searching never block the UI thread.
+#if os(macOS)
 final class EngineAnalysis: ObservableObject {
     @Published private(set) var lines: [EngineLine] = []
     @Published private(set) var status = "Choose a position to analyze."
@@ -70,8 +110,7 @@ final class EngineAnalysis: ObservableObject {
     private var generation = 0
     private var requestKey: String?
     private var pending: DispatchWorkItem?
-    private var depthLines: [Int: [Int: EngineLine]] = [:]
-    private var latestDepth = 0
+    private var outputBatch = EngineLineBatch()
     private var expectedLineCount = 0
     private let executable: String?
     private let responseTimeout: TimeInterval
@@ -138,8 +177,7 @@ final class EngineAnalysis: ObservableObject {
         input = nil
         requestKey = nil
         lines = []
-        depthLines = [:]
-        latestDepth = 0
+        outputBatch = EngineLineBatch()
         expectedLineCount = 0
         searching = false
         status = "Choose a position to analyze."
@@ -205,16 +243,109 @@ final class EngineAnalysis: ObservableObject {
             searching = false
             status = "Analysis complete · \(state.whiteToMove ? "White" : "Black") to move"
             send("quit")
-        } else if let depth = EngineLine.depth(in: line), depth >= latestDepth,
-                  let candidate = EngineLine.parse(line, state: state) {
-            depthLines[candidate.depth, default: [:]][candidate.rank] = candidate
-            if let batch = depthLines[candidate.depth], batch.count == expectedLineCount {
-                lines = batch.values.sorted { $0.rank < $1.rank }
-                latestDepth = candidate.depth
-                depthLines = depthLines.filter { $0.key >= latestDepth }
-            }
+        } else if let batch = outputBatch.receive(line, state: state, expectedCount: expectedLineCount) {
+            lines = batch
         }
     }
 
     deinit { if let process, process.isRunning { process.terminate() } }
 }
+#else
+/// Native iPad searches run in-process on Stockfish's own worker threads. The
+/// bridge serializes requests; generation checks discard late callbacks.
+final class EngineAnalysis: ObservableObject {
+    @Published private(set) var lines: [EngineLine] = []
+    @Published private(set) var status = "Choose a position to analyze."
+    @Published private(set) var name = "Stockfish 19"
+    @Published private(set) var searching = false
+    private let bridge: HOSStockfishBridge?
+    private let searchDuration: TimeInterval
+    private var generation = 0
+    private var requestKey: String?
+    private var pending: DispatchWorkItem?
+    private var outputBatch = EngineLineBatch()
+    private var expectedLineCount = 0
+
+    init(searchDuration: TimeInterval = 3, networkPath: String? = nil) {
+        let path = networkPath ?? Bundle.main.path(forResource: "nn-1a298aa575a0", ofType: "nnue")
+        bridge = path.map(HOSStockfishBridge.init(networkPath:))
+        self.searchDuration = searchDuration
+    }
+
+    func analyze(state: ChessState?, positionCommand: String? = nil) {
+        let key = state.map { (positionCommand ?? "position fen \($0.fen)") + "|" + $0.fen }
+        guard key != requestKey else { return }
+        stop()
+        requestKey = key
+        guard let state else { return }
+        guard ChessState(fen: state.fen) != nil, state.isConsistentStart else {
+            status = "Engine analysis is unavailable for this recorded position."
+            return
+        }
+        let legalMoves = state.legalMoves
+        if legalMoves.isEmpty {
+            status = state.isInCheck ? "Checkmate. No legal moves." : "Stalemate. No legal moves."
+            return
+        }
+        if state.hasInsufficientMaterial { status = "Draw by insufficient material."; return }
+        guard let bridge else {
+            status = "Stockfish's evaluation network is missing. Reinstall the app."
+            return
+        }
+        var fen = state.fen
+        var moves: [String] = []
+        if let command = positionCommand, command.hasPrefix("position fen ") {
+            let parts = String(command.dropFirst("position fen ".count)).components(separatedBy: " moves ")
+            fen = parts[0]
+            if parts.count > 1 { moves = parts[1].split(separator: " ").map(String.init) }
+        }
+        status = "Analyzing · \(state.whiteToMove ? "White" : "Black") to move"
+        searching = true
+        expectedLineCount = min(2, legalMoves.count)
+        let token = generation
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.generation == token else { return }
+            bridge.analyze(fen: fen, moves: moves, duration: Int(self.searchDuration * 1000)) { [weak self] line in
+                DispatchQueue.main.async {
+                    guard let self, self.generation == token else { return }
+                    self.receive(line, state: state)
+                }
+            }
+        }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(20, searchDuration + 15)) { [weak self] in
+            guard let self, self.generation == token, self.searching else { return }
+            self.stop()
+            self.status = "Stockfish did not respond. Change position to retry."
+        }
+    }
+
+    func stop() {
+        generation += 1
+        pending?.cancel()
+        pending = nil
+        bridge?.stop()
+        requestKey = nil
+        lines = []
+        outputBatch = EngineLineBatch()
+        expectedLineCount = 0
+        searching = false
+        status = "Choose a position to analyze."
+    }
+
+    private func receive(_ line: String, state: ChessState) {
+        if line.hasPrefix("error ") {
+            searching = false
+            status = String(line.dropFirst(6))
+        } else if line.hasPrefix("bestmove ") {
+            searching = false
+            status = "Analysis complete · \(state.whiteToMove ? "White" : "Black") to move"
+        } else if let batch = outputBatch.receive(line, state: state, expectedCount: expectedLineCount) {
+            lines = batch
+        }
+    }
+
+    deinit { bridge?.stop() }
+}
+#endif

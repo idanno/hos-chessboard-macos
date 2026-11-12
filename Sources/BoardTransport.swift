@@ -4,6 +4,15 @@ enum BoardSource: String, CaseIterable, Identifiable {
     case hos
     case chessUp
 
+    /// Direct USB on iPad requires the separately signed USBDriverKit build.
+    static var availableSources: [BoardSource] {
+        #if os(macOS) || HOS_USB_DRIVER
+        return allCases
+        #else
+        return [.chessUp]
+        #endif
+    }
+
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -28,6 +37,7 @@ protocol BoardTransport: AnyObject {
 }
 
 /// Preserves the calibrated HOS protocol and all of its USB/LED lifecycle behavior.
+#if os(macOS)
 final class HOSBoardTransport: BoardTransport {
     var onConnection: ((Bool, String) -> Void)?
     var onPosition: ((BoardPosition) -> Void)?
@@ -59,6 +69,7 @@ final class HOSBoardTransport: BoardTransport {
     func clearLEDs() { hid.clearLEDs() }
     func flash(indices: [Int]) { hid.flash(indices: indices) }
 }
+#endif
 
 /// Opens only the selected board type. Old callbacks cannot modify the next
 /// connection, even if a platform callback was queued before the old board stopped.

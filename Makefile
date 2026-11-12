@@ -159,3 +159,28 @@ test-dropbox: build/cloud-library-tests build/dropbox-auth-tests build/dropbox-s
 	./build/cloud-library-tests
 	./build/dropbox-auth-tests
 	./build/dropbox-sync-tests
+
+# Native iPad app. The existing macOS build is unchanged.
+.PHONY: ios ios-device ios-usb ios-usb-check ios-open test-ios
+ios:
+	bash tools/build-ios.sh simulator
+
+ios-device:
+	bash tools/build-ios.sh device
+
+# Direct HOS USB requires a paid Apple team with DriverKit provisioning.
+ios-usb:
+	bash tools/build-ios.sh usb
+
+# Compile and package the USB app and driver without signing or installing.
+ios-usb-check:
+	bash tools/build-ios.sh usb-unsigned
+
+ios-open:
+	open HOSBoard.xcodeproj
+
+# Supply a simulator shown by: xcrun simctl list devices available
+# Example: make test-ios IOS_DESTINATION='platform=iOS Simulator,id=SIMULATOR_UDID'
+IOS_DESTINATION ?= platform=iOS Simulator,name=iPad Pro 13-inch (M5)
+test-ios:
+	xcodebuild -project HOSBoard.xcodeproj -scheme HOSBoard-iPad -configuration Debug -derivedDataPath build/iOS -destination '$(IOS_DESTINATION)' CODE_SIGNING_ALLOWED=NO test

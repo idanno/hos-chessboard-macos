@@ -49,6 +49,9 @@ struct GamePane: View {
             if let message = session.exportMessage { Text(message).font(.system(size: 11)).foregroundStyle(boardMuted) }
             if let error = session.storageError { Text(error).font(.system(size: 11)).foregroundStyle(.orange) }
         }.foregroundStyle(boardInk)
+            #if os(iOS)
+            .modifier(iPadRecordingFiles(session: session))
+            #endif
             .sheet(isPresented: $editMetadata) {
                 MetadataEditor(title: "Recording details", tags: session.recorder.metadata.tags(result: session.recorder.result), save: session.updateMetadata)
             }
@@ -101,7 +104,13 @@ struct MissingMovesEditor: View {
                     .disabled(moves.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !session.canRecoverMissedMoves)
                     .accessibilityIdentifier("add-missing-moves")
             }
-        }.padding(24).frame(width: 440).foregroundStyle(boardInk)
+        }.padding(24)
+        #if os(macOS)
+        .frame(width: 440)
+        #else
+        .frame(maxWidth: .infinity)
+        #endif
+        .foregroundStyle(boardInk)
     }
 }
 
@@ -214,28 +223,64 @@ struct StudyPane: View {
 struct EnginePane: View {
     @ObservedObject var engine: EngineAnalysis
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top) {
-                Text(engine.name).fontWeight(.semibold)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("Engine evaluation", systemImage: "chart.bar.xaxis")
+                    .font(.headline)
                 Spacer()
-                Text(engine.status).fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(boardMuted).accessibilityIdentifier("engine-status")
-                if engine.searching { ProgressView().controlSize(.mini) }
-            }.font(.system(size: 10))
-            ForEach(engine.lines) { line in
-                HStack(spacing: 7) {
-                    Circle().fill(line.rank == 1 ? Color.green : Color.red).frame(width: 6, height: 6)
-                    Text(line.score).bold().frame(width: 42, alignment: .leading)
-                    Text(line.notation).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Text("d\(line.depth)").foregroundStyle(boardMuted)
-                }.font(.system(size: 10, design: .monospaced))
-                    .help(line.notation).accessibilityIdentifier("engine-line-\(line.rank)")
+                if engine.searching {
+                    ProgressView().controlSize(.small).accessibilityLabel("Engine is analyzing")
+                }
             }
-        }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
-            .background(boardInk.opacity(0.045), in: RoundedRectangle(cornerRadius: 8))
+            HStack(alignment: .center, spacing: 16) {
+                if let best = engine.lines.first(where: { $0.rank == 1 }) {
+                    Text(best.score)
+                        .font(.system(size: 32, weight: .semibold, design: .rounded))
+                        .monospacedDigit().fixedSize()
+                        .accessibilityLabel("Evaluation, White's perspective")
+                        .accessibilityValue(best.score).accessibilityIdentifier("engine-evaluation")
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(engine.name).font(.subheadline.weight(.semibold))
+                    Text(engine.status).font(.caption).foregroundStyle(boardMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("engine-status")
+                }
+                Spacer(minLength: 0)
+            }
+            ForEach(engine.lines) { line in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 7) {
+                        Circle().fill(line.rank == 1 ? Color.green : Color.red)
+                            .frame(width: 7, height: 7).accessibilityHidden(true)
+                        Text(line.rank == 1 ? "Best line" : "Alternative")
+                            .fontWeight(.semibold)
+                        Text(line.score).monospacedDigit()
+                        Spacer(minLength: 4)
+                        Text("Depth \(line.depth)").foregroundStyle(boardMuted)
+                    }.font(.caption)
+                    Text(line.notation)
+                        .font(.system(.subheadline, design: .monospaced))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("engine-variation-\(line.rank)")
+                }.padding(10)
+                    .background(Color.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("engine-line-\(line.rank)")
+            }
+            if !engine.lines.isEmpty {
+                Text("Positive favors White · Negative favors Black · M = mate")
+                    .font(.caption2).foregroundStyle(boardMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(boardInk.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(boardInk.opacity(0.1)))
             .foregroundStyle(boardInk)
-            .help("Positive scores favor White; negative scores favor Black. M means mate. Green is the first choice, red the second.")
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("engine-pane")
     }
 }
 

@@ -5,3 +5,8 @@ build/
 *.dSYM/
 # Personal game exports in the project root (fixtures live under Tests/examples).
 /*.pgn
+
+# Xcode per-user state and optional local signing settings.
+xcuserdata/
+*.xcuserstate
+iOS/Signing.local.xcconfig

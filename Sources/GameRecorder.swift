@@ -240,15 +240,22 @@ struct GameRecorder {
             // A pawn can be set down before it is exchanged for a promotion
             // piece. Preserve the transfer immediately, then complete that same
             // entry when the replacement arrives, without prompting either player.
-            if let last = history.last, states.count >= 2,
-               let destination = (0..<64).first(where: { state.codes[$0] != codes[$0] }),
-               (0..<64).filter({ state.codes[$0] != codes[$0] }).count == 1,
-               last.uci.dropFirst(2).prefix(2) == Substring(BoardPosition.squareName(destination)),
-               state.codes[destination] == 6 || state.codes[destination] == 12,
-               let transfer = states[states.count - 2].observedTransfer(to: codes) {
-                history.removeLast(); states.removeLast(); repetitionKeys.removeLast(); state = states.last!
-                commitObservation(transfer)
-                return observation
+            if let last = history.last, states.count >= 2 {
+                var destination: Int?
+                var changedCount = 0
+                for square in 0..<64 where state.codes[square] != codes[square] {
+                    if destination == nil { destination = square }
+                    changedCount += 1
+                    if changedCount > 1 { break }
+                }
+                if let destination, changedCount == 1,
+                   last.uci.dropFirst(2).prefix(2) == Substring(BoardPosition.squareName(destination)),
+                   state.codes[destination] == 6 || state.codes[destination] == 12,
+                   let transfer = states[states.count - 2].observedTransfer(to: codes) {
+                    history.removeLast(); states.removeLast(); repetitionKeys.removeLast(); state = states.last!
+                    commitObservation(transfer)
+                    return observation
+                }
             }
             if let transfer = state.observedTransfer(to: codes) { commitObservation(transfer) }
             else { observation = .incomplete }
@@ -444,8 +451,15 @@ struct GameRecorder {
         resultIsManual = entry.manual
         if observationOnly && !resultIsManual { result = .ongoing; resultReason = nil }
         pendingMove = nil
-        needsSynchronization = true
-        observation = .mismatch
+        if entry.record == nil {
+            // A result-only redo changes no squares. Mirror undo()'s handling
+            // of a manual result instead of demanding a board re-sync.
+            observation = !needsSynchronization && lastObservedCodes == state.codes
+                ? (result == .ongoing ? .ready : .gameOver) : .mismatch
+        } else {
+            needsSynchronization = true
+            observation = .mismatch
+        }
         return true
     }
 

@@ -111,10 +111,18 @@ final class ChessUpTransport: NSObject, BoardTransport, CBCentralManagerDelegate
             announce("Turn on Bluetooth to connect ChessUp.")
         case .unauthorized:
             clearSession()
+            #if os(iOS)
+            announce("Allow Bluetooth for HOS Board in Settings → Privacy & Security → Bluetooth.")
+            #else
             announce("Allow Bluetooth for HOS Board in System Settings → Privacy & Security → Bluetooth.")
+            #endif
         case .unsupported:
             clearSession()
+            #if os(iOS)
+            announce("This device does not support Bluetooth Low Energy.")
+            #else
             announce("This Mac does not support Bluetooth Low Energy.")
+            #endif
         case .resetting, .unknown:
             clearSession()
             announce("Waiting for Bluetooth…")

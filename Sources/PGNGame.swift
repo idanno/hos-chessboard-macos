@@ -277,23 +277,40 @@ private struct PGNParser {
             return
         }
         let legal = state.legalMoves
-        let candidates = legal.filter { move in
-            let canonical = Self.normalizedSAN(state.san(for: move, legalMoves: legal))
-            if canonical == normalized { return true }
-            // Some exporters disambiguate even when the other piece is pinned.
-            // Match only explicit origins of legal moves, retaining capture syntax.
-            guard let piece = canonical.first, "KQRBN".contains(piece) else { return false }
-            let origin = Array(move.uci.prefix(2))
-            let ending = (canonical.contains("x") ? "x" : "") + String(canonical.suffix(2))
-            return [String(origin[0]), String(origin[1]), String(origin)].contains {
-                String(piece) + $0 + ending == normalized
+        // SAN generation replays the move and may scan the board for check.
+        // A token can only spell moves whose destination, piece family, and
+        // castling shape agree, so reject the rest before computing any SAN.
+        func spellsToken(_ move: ChessMove) -> Bool {
+            let kind = (state.codes[move.from] - 1) % 6
+            if normalized.hasPrefix("O-O") { return kind == 0 && abs(move.to - move.from) == 2 }
+            let body = normalized.firstIndex(of: "=").map { String(normalized[..<$0]) } ?? normalized
+            guard String(body.suffix(2)) == BoardPosition.squareName(move.to) else { return false }
+            guard let letter = normalized.first, "KQRBN".contains(letter) else { return kind == 5 }
+            return kind == (letter == "K" ? 0 : letter == "Q" ? 1 : letter == "R" ? 2 : letter == "N" ? 3 : 4)
+        }
+        var match: (move: ChessMove, san: String)?
+        for move in legal where spellsToken(move) {
+            let san = state.san(for: move, legalMoves: legal)
+            let canonical = Self.normalizedSAN(san)
+            var matched = canonical == normalized
+            if !matched, let piece = canonical.first, "KQRBN".contains(piece) {
+                // Some exporters disambiguate even when the other piece is pinned.
+                // Match only explicit origins of legal moves, retaining capture syntax.
+                let origin = Array(move.uci.prefix(2))
+                let ending = (canonical.contains("x") ? "x" : "") + String(canonical.suffix(2))
+                matched = [String(origin[0]), String(origin[1]), String(origin)].contains {
+                    String(piece) + $0 + ending == normalized
+                }
+            }
+            if matched {
+                guard match == nil else { match = nil; break }
+                match = (move, san)
             }
         }
-        guard candidates.count == 1, let move = candidates.first else {
+        guard let move = match?.move, let san = match?.san else {
             throw error("Illegal or ambiguous move \"\(word)\" for \(state.whiteToMove ? "White" : "Black").", at: line)
         }
         let next = state.applying(move)
-        let san = state.san(for: move, legalMoves: legal)
         lastMoveWasEnPassant = state.enPassantTarget == move.to && state.codes[move.to] == 0 &&
             (state.codes[move.from] == 6 || state.codes[move.from] == 12) && move.from % 8 != move.to % 8
         moves.append(move)

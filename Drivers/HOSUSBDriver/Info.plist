@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+    <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+    <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+    <key>CFBundlePackageType</key><string>DEXT</string>
+    <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
+    <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>OSBundleUsageDescription</key><string>Connects HOS Board to your House of Staunton chessboard over USB.</string>
+    <key>IOKitPersonalities</key>
+    <dict>
+        <key>HOSUSBDriver</key>
+        <dict>
+            <key>CFBundleIdentifierKernel</key><string>com.apple.kpi.iokit</string>
+            <key>IOClass</key><string>IOUserService</string>
+            <key>IOUserClass</key><string>HOSUSBDriver</string>
+            <key>IOUserServerName</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+            <key>IOProviderClass</key><string>IOUSBHostInterface</string>
+            <key>idVendor</key><integer>2341</integer>
+            <key>idProduct</key><integer>4112</integer>
+            <key>bInterfaceClass</key><integer>3</integer>
+            <key>UserClientProperties</key>
+            <dict>
+                <key>IOClass</key><string>IOUserUserClient</string>
+                <key>IOUserClass</key><string>HOSUSBUserClient</string>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

@@ -11,6 +11,7 @@ import SQLite3
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: temp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temp) }
+        try testTagCacheMigration(at: temp.appendingPathComponent("legacy.sqlite"))
         let concurrent = GameLibrary(url: temp.appendingPathComponent("concurrent.sqlite"))
         let imported = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
@@ -95,5 +96,52 @@ import SQLite3
         check(broken.error != nil, "Corruption reported")
         check(try Data(contentsOf: broken.url) == Data("not sqlite".utf8), "Corrupt source preserved")
         print("Library/import tests passed: \(checks) checks")
+    }
+
+    static func testTagCacheMigration(at url: URL) throws {
+        var db: OpaquePointer?
+        check(sqlite3_open(url.path, &db) == SQLITE_OK, "Legacy fixture opens")
+        defer { sqlite3_close(db) }
+        func execute(_ sql: String) {
+            check(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK,
+                  "Legacy fixture SQL succeeds: \(String(cString: sqlite3_errmsg(db)))")
+        }
+        func scalar(_ sql: String) -> String {
+            var statement: OpaquePointer?
+            check(sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, "Migration verification query prepares")
+            defer { sqlite3_finalize(statement) }
+            check(sqlite3_step(statement) == SQLITE_ROW, "Migration verification query returns a row")
+            return String(cString: sqlite3_column_text(statement, 0))
+        }
+        let pgn = try PGNGame.parse("[White \"Legacy\"]\n[Title \"Preserved title\"]\n1. e4 *")[0].pgn
+        execute("CREATE TABLE games (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL, pgn TEXT NOT NULL, white TEXT NOT NULL, black TEXT NOT NULL, event TEXT NOT NULL, game_date TEXT NOT NULL, result TEXT NOT NULL, plies INTEGER NOT NULL, source TEXT NOT NULL, import_id TEXT, added REAL NOT NULL)")
+        execute("INSERT INTO games VALUES ('legacy-id','\(GameLibrary.fingerprint(pgn))','\(pgn.replacingOccurrences(of: "'", with: "''"))','Legacy','Black','?','????.??.??','*',1,'Test',NULL,0)")
+        execute("PRAGMA user_version=1")
+        execute("CREATE TRIGGER fail_backfill BEFORE UPDATE ON games BEGIN SELECT RAISE(ABORT,'migration test failure'); END")
+
+        let failed = GameLibrary(url: url)
+        check(failed.error?.contains("migration test failure") == true, "Backfill failure is surfaced")
+        check(scalar("PRAGMA user_version") == "1", "Failed migration retains its old version")
+        check(scalar("SELECT COUNT(*) FROM pragma_table_info('games') WHERE name='tags_json'") == "0",
+              "Failed migration rolls back its new column")
+        check(scalar("SELECT pgn FROM games") == pgn, "Failed migration preserves the original game")
+
+        execute("DROP TRIGGER fail_backfill")
+        var upgraded: GameLibrary? = GameLibrary(url: url)
+        check(upgraded!.error == nil && upgraded!.entries.count == 1, "Reopening retries a failed migration successfully")
+        check(upgraded!.entries[0].tags["Title"] == "Preserved title", "Successful migration preserves custom tags")
+        check(scalar("PRAGMA user_version") == String(GameLibrary.schemaVersion), "Successful migration updates its version")
+        check(scalar("SELECT tags_json FROM games") != "", "Successful migration fills its tag cache")
+        upgraded = nil
+
+        // Earlier local builds could commit the column before the backfill and
+        // version. Verify that an already affected library can also reopen.
+        execute("PRAGMA user_version=1")
+        execute("UPDATE games SET tags_json=''")
+        let partial = GameLibrary(url: url)
+        check(partial.error == nil && partial.entries.count == 1, "Partially applied earlier migration recovers on open")
+        check(partial.entries[0].tags["Title"] == "Preserved title", "Partial migration recovery backfills custom tags")
+        check(try partial.pgn(id: "legacy-id") == pgn, "Partial migration recovery preserves PGN and row identity")
+        check(scalar("PRAGMA user_version") == String(GameLibrary.schemaVersion), "Partial migration recovery completes the version update")
     }
 }

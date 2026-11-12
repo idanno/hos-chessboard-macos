@@ -3,7 +3,6 @@ import SwiftUI
 /// A draft is committed only by Save; Cancel leaves the recording/database intact.
 struct MetadataEditor: View {
     let title: String
-    let original: [String: String]
     let save: ([String: String]) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @ViewState private var tags: [String: String]
@@ -18,7 +17,7 @@ struct MetadataEditor: View {
         ("UTCDate", "UTC date"), ("UTCTime", "UTC time"), ("Termination", "Termination"), ("Source", "Source")
     ]
     init(title: String, tags: [String: String], save: @escaping ([String: String]) throws -> Void) {
-        self.title = title; original = tags; self.save = save
+        self.title = title; self.save = save
         _tags = ViewState(initialValue: tags)
     }
     private var customKeys: [String] {
@@ -80,6 +79,11 @@ struct MetadataEditor: View {
                     } catch { self.error = error.localizedDescription }
                 }.keyboardShortcut(.defaultAction).accessibilityIdentifier("metadata-save")
             }
-        }.padding(24).frame(width: 620, height: 650)
+        }.padding(24)
+        #if os(macOS)
+        .frame(width: 620, height: 650)
+        #else
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
     }
 }

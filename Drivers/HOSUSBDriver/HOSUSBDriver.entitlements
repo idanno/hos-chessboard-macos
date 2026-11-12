@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.developer.driverkit</key>
+    <true/>
+    <!-- Apple's development USB transport profile uses this wildcard. Runtime
+         matching is restricted to the HOS VID/PID in Info.plist. Distribution
+         requires Apple approval and entitlements matching that profile. -->
+    <key>com.apple.developer.driverkit.transport.usb</key>
+    <array>
+        <dict>
+            <key>idVendor</key>
+            <string>*</string>
+        </dict>
+    </array>
+</dict>
+</plist>

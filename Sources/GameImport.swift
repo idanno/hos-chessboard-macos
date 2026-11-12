@@ -8,7 +8,11 @@ struct ImportedGames {
 }
 
 enum GameImport {
+    #if os(macOS)
     static let supportedExtensions = ["pgn", "txt", "cbh", "cbv", "2cbh", "2cbv", "cbf"]
+    #else
+    static let supportedExtensions = ["pgn", "txt"]
+    #endif
     static func read(_ url: URL, helperURL: URL? = nil) throws -> ImportedGames {
         switch url.pathExtension.lowercased() {
         case "pgn", "txt":
@@ -19,10 +23,16 @@ enum GameImport {
             let games = try PGNGame.parse(text)
             guard games.count <= 5000 else { throw LibraryError(message: "Import up to 5,000 games at a time. Split this PGN into smaller files.") }
             return ImportedGames(games: games, originalPGN: text, note: nil)
+        #if os(macOS)
         case "cbh": return try readCBH(url, helperURL: helperURL)
         case "cbv", "2cbv", "2cbh", "cbf":
             throw LibraryError(message: "This ChessBase format (.\(url.pathExtension)) is not supported directly. In ChessBase, copy the games to a PGN database or a classic CBH database, then import that file here. For CBH, keep its companion files together.")
         default: throw LibraryError(message: "Choose a PGN file or a classic ChessBase .cbh database.")
+        #else
+        case "cbh", "cbv", "2cbv", "2cbh", "cbf":
+            throw LibraryError(message: "Import ChessBase games on your Mac, then export them as PGN or merge your library with Dropbox to open them on iPad.")
+        default: throw LibraryError(message: "Choose a PGN file (.pgn or .txt).")
+        #endif
         }
     }
     private static func boundedData(_ url: URL, limit: Int) throws -> Data {
@@ -32,6 +42,7 @@ enum GameImport {
         }
         return try Data(contentsOf: url)
     }
+    #if os(macOS)
     private struct CBHGame: Decodable { let tags: [String: String]; let fen: String; let moves: [String] }
     private static func readCBH(_ url: URL, helperURL: URL?) throws -> ImportedGames {
         let helper = helperURL ?? Bundle.main.url(forAuxiliaryExecutable: "cbh-reader")
@@ -107,4 +118,5 @@ enum GameImport {
         return ImportedGames(games: games, originalPGN: games.map(\.pgn).joined(separator: "\n"),
                              note: "ChessBase main lines and game details imported. Annotations, side variations, and multimedia are not imported; keep your original ChessBase files.")
     }
+    #endif
 }

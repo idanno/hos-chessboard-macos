@@ -1,6 +1,19 @@
 import Foundation
+import Combine
+#if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 import UniformTypeIdentifiers
+
+/// A stable snapshot keeps a file export independent of moves played while the
+/// system document picker is open.
+struct PGNExportRequest: Identifiable, Equatable {
+    let id = UUID()
+    let pgn: String
+    let filename: String
+}
 
 /// Coordinates stable sensor snapshots and durable game records on the main thread.
 final class GameSession: ObservableObject {
@@ -13,6 +26,7 @@ final class GameSession: ObservableObject {
     @Published private(set) var needsResumeSynchronization = false
     @Published var storageError: String?
     @Published var exportMessage: String?
+    @Published var exportRequest: PGNExportRequest?
     var onSaveToLibrary: ((String, String) throws -> Void)?
     private var pending: DispatchWorkItem?
     private var generation = 0
@@ -22,23 +36,25 @@ final class GameSession: ObservableObject {
 
     var archiveDirectory: URL { sessionURL.deletingLastPathComponent().appendingPathComponent("Games", isDirectory: true) }
 
-    init() {
+    init(sessionURL: URL? = nil) {
         let args = CommandLine.arguments
-        if let index = args.firstIndex(of: "--session-file"), index + 1 < args.count {
-            sessionURL = URL(fileURLWithPath: args[index + 1])
+        if let sessionURL {
+            self.sessionURL = sessionURL
+        } else if let index = args.firstIndex(of: "--session-file"), index + 1 < args.count {
+            self.sessionURL = URL(fileURLWithPath: args[index + 1])
         } else {
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            sessionURL = support.appendingPathComponent("HOS Board/current-game.json")
+            self.sessionURL = support.appendingPathComponent("HOS Board/current-game.json")
         }
         recorder = GameRecorder()
-        if FileManager.default.fileExists(atPath: sessionURL.path) {
+        if FileManager.default.fileExists(atPath: self.sessionURL.path) {
             do {
-                let saved = try JSONDecoder().decode(SavedGame.self, from: Data(contentsOf: sessionURL))
+                let saved = try JSONDecoder().decode(SavedGame.self, from: Data(contentsOf: self.sessionURL))
                 recorder = try GameRecorder.restore(saved)
             } catch {
                 // Preserve the unreadable original rather than overwrite a potentially recoverable game.
-                let backup = sessionURL.deletingLastPathComponent().appendingPathComponent("unreadable-\(UUID().uuidString).json")
-                do { try FileManager.default.moveItem(at: sessionURL, to: backup) }
+                let backup = self.sessionURL.deletingLastPathComponent().appendingPathComponent("unreadable-\(UUID().uuidString).json")
+                do { try FileManager.default.moveItem(at: self.sessionURL, to: backup) }
                 catch { savingBlocked = true; storageError = "The saved game could not be read or preserved. Automatic saving is disabled; export your PGN manually."; return }
                 storageError = "The previous saved game could not be read. Its original file was preserved."
             }
@@ -242,24 +258,49 @@ final class GameSession: ObservableObject {
         } catch { storageError = "Could not save to the game library: \(error.localizedDescription)" }
     }
     func copyPGN() {
+        #if os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(recorder.pgn, forType: .string)
+        #elseif os(iOS)
+        UIPasteboard.general.string = recorder.pgn
+        #endif
         exportMessage = "PGN copied"
     }
     func savePGN() {
+        #if os(macOS)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "pgn") ?? .plainText]
         panel.nameFieldStringValue = "HOS game.pgn"
         panel.title = "Save chess game"
         panel.canCreateDirectories = true
+        // Snapshot like the iOS exporter: moves played while the panel is open
+        // must not silently change the exported game.
+        let snapshot = recorder.pgn
         panel.begin { [weak self] response in
             guard response == .OK, let self, let url = panel.url else { return }
             do {
-                try self.recorder.pgn.write(to: url, atomically: true, encoding: .utf8)
+                try snapshot.write(to: url, atomically: true, encoding: .utf8)
                 self.exportMessage = "Saved \(url.lastPathComponent)"
-                do { try self.onSaveToLibrary?(self.recorder.pgn, url.lastPathComponent) }
+                do { try self.onSaveToLibrary?(snapshot, url.lastPathComponent) }
                 catch { self.storageError = "PGN exported, but could not add it to the library: \(error.localizedDescription)" }
             } catch { self.storageError = "Could not save PGN: \(error.localizedDescription)" }
+        }
+        #elseif os(iOS)
+        exportRequest = PGNExportRequest(pgn: recorder.pgn, filename: "HOS game.pgn")
+        #endif
+    }
+    /// Called by the iPad document exporter after the chosen destination is saved.
+    func completePGNExport(_ result: Result<URL, Error>, request: PGNExportRequest) {
+        if exportRequest?.id == request.id { exportRequest = nil }
+        switch result {
+        case .success(let url):
+            exportMessage = "Saved \(url.lastPathComponent)"
+            do { try onSaveToLibrary?(request.pgn, url.lastPathComponent) }
+            catch { storageError = "PGN exported, but could not add it to the library: \(error.localizedDescription)" }
+        case .failure(let error):
+            if (error as NSError).code != NSUserCancelledError {
+                storageError = "Could not save PGN: \(error.localizedDescription)"
+            }
         }
     }
     private func persist() {

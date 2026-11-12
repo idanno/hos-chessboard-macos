@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 import AuthenticationServices
 import Combine
 import CryptoKit
@@ -21,7 +25,7 @@ enum DropboxAuthError: LocalizedError, Equatable {
         case .invalidCallback: return "Dropbox returned an invalid sign-in response. Please try again."
         case .accessDenied: return "Dropbox access was not approved."
         case .notConnected: return "Connect to Dropbox before merging games."
-        case .credentialsUnavailable: return "Could not access the Dropbox credential in your Mac's Keychain."
+        case .credentialsUnavailable: return "Could not access the Dropbox credential in this device's Keychain."
         case .invalidTokenResponse: return "Dropbox returned an invalid authorization response."
         case .tokenRejected: return "Dropbox authorization has expired or was revoked. Connect again."
         case .networkFailure: return "Could not contact Dropbox. Check your internet connection and try again."
@@ -343,7 +347,7 @@ final class DropboxAuth: NSObject, ObservableObject, ASWebAuthenticationPresenta
         expiresAt = .distantPast
     }
 
-    /// Disconnect this Mac without deleting games or revoking other Macs' sessions.
+    /// Disconnect this device without deleting games or revoking other devices' sessions.
     func disconnect() throws {
         do { try store.delete() } catch {
             status = DropboxAuthError.credentialsUnavailable.localizedDescription
@@ -362,7 +366,15 @@ final class DropboxAuth: NSObject, ObservableObject, ASWebAuthenticationPresenta
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        #if os(macOS)
         NSApplication.shared.keyWindow ?? NSApplication.shared.mainWindow ?? ASPresentationAnchor()
+        #elseif os(iOS)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let foreground = scenes.filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+        return foreground.flatMap(\.windows).first(where: \.isKeyWindow)
+            ?? foreground.flatMap(\.windows).first
+            ?? ASPresentationAnchor()
+        #endif
     }
 
     private func openBrowser(_ url: URL) async throws -> URL {

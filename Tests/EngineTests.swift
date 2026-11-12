@@ -14,6 +14,7 @@ struct EngineTests {
     }
     static func main() throws {
         try testExecutableDiscovery()
+        testMultiPVBatches()
         let initial = ChessState.initial
         let parsed = EngineLine.parse("info depth 12 multipv 1 score cp 35 nodes 40 pv e2e4 e7e5 g1f3", state: initial)!
         check(parsed.score == "+0.35" && parsed.notation == "1. e4 e5 2. Nf3", "White score and SAN")
@@ -80,6 +81,33 @@ struct EngineTests {
         print("Engine tests passed (\(checks) checks).")
     }
 
+    static func testMultiPVBatches() {
+        var output = EngineLineBatch()
+        func receive(_ depth: Int, _ rank: Int, _ move: String, bound: String = "") -> [EngineLine]? {
+            output.receive("info depth \(depth) multipv \(rank) score cp 20 \(bound) pv \(move)",
+                           state: .initial, expectedCount: 2)
+        }
+        check(receive(17, 1, "e2e4") == nil, "A single candidate waits for its alternative")
+        check(receive(17, 2, "d2d4")?.map { $0.moves[0].uci } == ["e2e4", "d2d4"], "Complete MultiPV output publishes together")
+        check(receive(18, 1, "d2d4") == nil, "A deeper first candidate cannot reuse an old second rank")
+        check(receive(17, 2, "e2e4") == nil, "A previous-depth second rank cannot duplicate the old best move")
+        check(receive(17, 2, "d2d4") == nil, "A consumed batch cannot be updated by a stray second rank")
+        check(receive(17, 1, "d2d4") == nil, "Same-depth reordering waits for a fresh second rank")
+        check(receive(17, 2, "e2e4")?.map { $0.moves[0].uci } == ["d2d4", "e2e4"], "A complete same-depth update can reorder candidates")
+        check(receive(18, 1, "e2e4") == nil && receive(18, 2, "e2e4") == nil,
+              "Duplicate root moves never form a best/alternative pair")
+        check(receive(18, 1, "e2e4") == nil, "Fresh partial result waits")
+        check(receive(18, 1, "d2d4", bound: "lowerbound") == nil, "Bounded first rank begins a new unusable batch")
+        check(receive(18, 2, "d2d4") == nil, "Exact second rank cannot combine with the first rank preceding a bounded update")
+        check(receive(18, 1, "d2d4") == nil, "New exact batch starts after a bound")
+        check(receive(18, 2, "e2e4")?.allSatisfy { $0.depth == 18 } == true, "Next complete exact batch recovers normally")
+        check(receive(17, 1, "e2e4") == nil && receive(17, 2, "d2d4") == nil,
+              "Older complete batches cannot regress published depth")
+        var forced = EngineLineBatch()
+        check(forced.receive("info depth 9 multipv 1 score cp 20 pv e2e4", state: .initial, expectedCount: 1)?.count == 1,
+              "A single legal choice does not wait for a nonexistent second rank")
+    }
+
     static func testExecutableDiscovery() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hos-engine-discovery-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -131,8 +159,11 @@ struct EngineTests {
                 go*)
                   printf 'info depth 12 multipv 1 score cp 35 pv %s\\n' "$first"
                   printf 'info depth 11 multipv 2 score cp 20 pv %s\\n' "$second"
+                  printf 'info depth 12 multipv 1 score cp 35 pv %s\\n' "$first"
                   printf 'info depth 12 multipv 2 score cp 20 pv %s\\n' "$second"
                   printf 'info depth 10 multipv 1 score cp 10 pv %s\\n' "$first"
+                  printf 'info depth 13 multipv 1 score cp 40 pv %s\\n' "$second"
+                  printf 'info depth 12 multipv 2 score cp 35 pv %s\\n' "$first"
                   \(completes ? "printf 'bestmove %s\\n' \"$first\"" : ":") ;;
                 quit) exit 0 ;;
               esac
@@ -147,6 +178,8 @@ struct EngineTests {
         complete.analyze(state: initial)
         wait({ !complete.searching })
         check(complete.lines.count == 2 && complete.lines.allSatisfy { $0.depth == 12 }, "UCI batches require a shared depth and reject older info")
+        check(complete.lines.map { $0.moves[0].uci } == ["e2e4", "d2d4"],
+              "Final mixed-depth output preserves the complete distinct candidate pair")
         check(complete.status.contains("complete"), "UCI bestmove completes the search and preserves candidates")
         complete.analyze(state: black, positionCommand: "position startpos moves e2e4")
         check(complete.lines.isEmpty, "Changing a fake-engine position immediately clears previous results")

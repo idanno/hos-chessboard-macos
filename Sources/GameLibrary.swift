@@ -25,6 +25,7 @@ struct LibraryError: LocalizedError {
 /// SQLite stores canonical games separately from original PGN imports. All
 /// writes are transactional; a failed import never leaves a partial game list.
 final class GameLibrary: ObservableObject {
+    static let schemaVersion = 2
     @Published private(set) var entries: [LibraryEntry] = []
     @Published var error: String?
     @Published var message: String?
@@ -52,15 +53,7 @@ final class GameLibrary: ObservableObject {
             sqlite3_busy_timeout(db, 3000)
             try execute("PRAGMA foreign_keys=ON")
             try execute("PRAGMA journal_mode=WAL")
-            let version = try prepare("PRAGMA user_version")
-            defer { sqlite3_finalize(version) }
-            guard sqlite3_step(version) == SQLITE_ROW, sqlite3_column_int(version, 0) <= 1 else {
-                throw LibraryError(message: "This library was created by a newer version of HOS Board.")
-            }
-            try execute("CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, name TEXT NOT NULL, original_pgn TEXT NOT NULL)")
-            try execute("CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL, pgn TEXT NOT NULL, white TEXT NOT NULL, black TEXT NOT NULL, event TEXT NOT NULL, game_date TEXT NOT NULL, result TEXT NOT NULL, plies INTEGER NOT NULL, source TEXT NOT NULL, import_id TEXT REFERENCES imports(id), added REAL NOT NULL)")
-            try execute("CREATE TABLE IF NOT EXISTS migrations (path TEXT PRIMARY KEY, digest TEXT NOT NULL)")
-            try execute("PRAGMA user_version=1")
+            try migrateSchema()
             try reload()
         } catch {
             self.error = "Game library unavailable: \(error.localizedDescription)"
@@ -90,6 +83,47 @@ final class GameLibrary: ObservableObject {
         guard let bytes = sqlite3_column_text(stmt, index) else { return "" }
         return String(decoding: UnsafeBufferPointer(start: bytes, count: Int(sqlite3_column_bytes(stmt, index))), as: UTF8.self)
     }
+    private func migrateSchema() throws {
+        // The column, its cached contents, and the version must commit together;
+        // otherwise a failed backfill prevents the next launch from retrying.
+        try execute("BEGIN IMMEDIATE")
+        do {
+            let storedVersion: Int = try {
+                let version = try prepare("PRAGMA user_version")
+                defer { sqlite3_finalize(version) }
+                guard sqlite3_step(version) == SQLITE_ROW else { throw failure() }
+                return Int(sqlite3_column_int(version, 0))
+            }()
+            guard storedVersion <= Self.schemaVersion else {
+                throw LibraryError(message: "This library was created by a newer version of HOS Board.")
+            }
+            try execute("CREATE TABLE IF NOT EXISTS imports (id TEXT PRIMARY KEY, name TEXT NOT NULL, original_pgn TEXT NOT NULL)")
+            try execute("CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL, pgn TEXT NOT NULL, white TEXT NOT NULL, black TEXT NOT NULL, event TEXT NOT NULL, game_date TEXT NOT NULL, result TEXT NOT NULL, plies INTEGER NOT NULL, source TEXT NOT NULL, import_id TEXT REFERENCES imports(id), added REAL NOT NULL)")
+            if storedVersion < 2 {
+                // Also recover a partially applied migration from an earlier
+                // build that added the column before committing its version.
+                let hasTagCache: Bool = try {
+                    let columns = try prepare("PRAGMA table_info(games)")
+                    defer { sqlite3_finalize(columns) }
+                    var status = sqlite3_step(columns)
+                    while status == SQLITE_ROW {
+                        if text(columns, 1) == "tags_json" { return true }
+                        status = sqlite3_step(columns)
+                    }
+                    guard status == SQLITE_DONE else { throw failure() }
+                    return false
+                }()
+                if !hasTagCache { try execute("ALTER TABLE games ADD COLUMN tags_json TEXT NOT NULL DEFAULT ''") }
+                try backfillTagCache()
+            }
+            try execute("CREATE TABLE IF NOT EXISTS migrations (path TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+            try execute("PRAGMA user_version=\(Self.schemaVersion)")
+            try execute("COMMIT")
+        } catch {
+            try? execute("ROLLBACK")
+            throw error
+        }
+    }
     static func fingerprint(_ text: String) -> String {
         SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
@@ -115,16 +149,49 @@ final class GameLibrary: ObservableObject {
     }
 
     private func fetchRows() throws -> [LibraryEntry] {
-        let stmt = try prepare("SELECT id,white,black,event,game_date,result,plies,source,pgn FROM games ORDER BY added DESC, rowid DESC")
+        let stmt = try prepare("SELECT id,white,black,event,game_date,result,plies,source,tags_json,pgn FROM games ORDER BY added DESC, rowid DESC")
         defer { sqlite3_finalize(stmt) }
         var rows: [LibraryEntry] = []
         var status = sqlite3_step(stmt)
         while status == SQLITE_ROW {
-            rows.append(LibraryEntry(id: text(stmt, 0), white: text(stmt, 1), black: text(stmt, 2), event: text(stmt, 3), date: text(stmt, 4), result: text(stmt, 5), plies: Int(sqlite3_column_int(stmt, 6)), source: text(stmt, 7), tags: try PGNGame.metadata(in: text(stmt, 8))))
+            rows.append(LibraryEntry(id: text(stmt, 0), white: text(stmt, 1), black: text(stmt, 2), event: text(stmt, 3), date: text(stmt, 4), result: text(stmt, 5), plies: Int(sqlite3_column_int(stmt, 6)), source: text(stmt, 7), tags: try Self.decodeTags(text(stmt, 8), pgn: text(stmt, 9))))
             status = sqlite3_step(stmt)
         }
         guard status == SQLITE_DONE else { throw failure() }
         return rows
+    }
+
+    /// One-time header lex per legacy row while migrating to the tag cache.
+    private func backfillTagCache() throws {
+        let select = try prepare("SELECT id,pgn FROM games WHERE tags_json=''")
+        defer { sqlite3_finalize(select) }
+        let update = try prepare("UPDATE games SET tags_json=? WHERE id=?")
+        defer { sqlite3_finalize(update) }
+        var status = sqlite3_step(select)
+        while status == SQLITE_ROW {
+            let id = text(select, 0)
+            let json = try Self.tagCacheData(try PGNGame.metadata(in: text(select, 1)))
+            sqlite3_reset(update); sqlite3_clear_bindings(update)
+            bind([json, id], to: update)
+            guard sqlite3_step(update) == SQLITE_DONE else { throw failure() }
+            status = sqlite3_step(select)
+        }
+        guard status == SQLITE_DONE else { throw failure() }
+    }
+
+    private static func tagCacheData(_ tags: [String: String]) throws -> String {
+        String(decoding: try JSONEncoder().encode(tags), as: UTF8.self)
+    }
+
+    /// The cache covers normal loads; re-lex the PGN only when the cache is
+    /// missing or unreadable, preserving the earlier behavior of surfacing a
+    /// malformed row as a library error.
+    private static func decodeTags(_ json: String, pgn: String) throws -> [String: String] {
+        if let data = json.data(using: .utf8),
+           let tags = try? JSONDecoder().decode([String: String].self, from: data), !tags.isEmpty {
+            return tags
+        }
+        return try PGNGame.metadata(in: pgn)
     }
     @discardableResult
     func add(_ games: [PGNGame], source: String, originalPGN: String) throws -> Int {
@@ -138,13 +205,13 @@ final class GameLibrary: ObservableObject {
             defer { sqlite3_finalize(input) }
             bind([importID, source, originalPGN], to: input)
             guard sqlite3_step(input) == SQLITE_DONE else { throw failure() }
-            let stmt = try prepare("INSERT OR IGNORE INTO games(id,fingerprint,pgn,white,black,event,game_date,result,plies,source,import_id,added) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+            let stmt = try prepare("INSERT OR IGNORE INTO games(id,fingerprint,pgn,white,black,event,game_date,result,plies,source,import_id,added,tags_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
             defer { sqlite3_finalize(stmt) }
             var added = 0
             for game in games {
                 sqlite3_reset(stmt); sqlite3_clear_bindings(stmt)
                 let pgn = game.pgn
-                bind([UUID().uuidString, Self.fingerprint(pgn), pgn, game.tags["White"] ?? "White", game.tags["Black"] ?? "Black", game.tags["Event"] ?? "?", game.tags["Date"] ?? "????.??.??", game.result.rawValue, String(game.moves.count), source, importID, String(Date().timeIntervalSince1970)], to: stmt)
+                bind([UUID().uuidString, Self.fingerprint(pgn), pgn, game.tags["White"] ?? "White", game.tags["Black"] ?? "Black", game.tags["Event"] ?? "?", game.tags["Date"] ?? "????.??.??", game.result.rawValue, String(game.moves.count), source, importID, String(Date().timeIntervalSince1970), try Self.tagCacheData(game.tags)], to: stmt)
                 guard sqlite3_step(stmt) == SQLITE_DONE else { throw failure() }
                 added += Int(sqlite3_changes(db))
             }
@@ -184,10 +251,10 @@ final class GameLibrary: ObservableObject {
             defer { sqlite3_finalize(conflict) }
             bind([Self.fingerprint(edited), id], to: conflict)
             if sqlite3_step(conflict) == SQLITE_ROW { throw MetadataError(message: "Another library game already has these moves and details. No changes were saved.") }
-            let stmt = try prepare("UPDATE games SET fingerprint=?,pgn=?,white=?,black=?,event=?,game_date=?,result=? WHERE id=?")
+            let stmt = try prepare("UPDATE games SET fingerprint=?,pgn=?,white=?,black=?,event=?,game_date=?,result=?,tags_json=? WHERE id=?")
             defer { sqlite3_finalize(stmt) }
             bind([Self.fingerprint(edited), edited, tags["White"] ?? "?", tags["Black"] ?? "?",
-                  tags["Event"] ?? "?", tags["Date"] ?? "????.??.??", game.result.rawValue, id], to: stmt)
+                  tags["Event"] ?? "?", tags["Date"] ?? "????.??.??", game.result.rawValue, try Self.tagCacheData(tags), id], to: stmt)
             guard sqlite3_step(stmt) == SQLITE_DONE, sqlite3_changes(db) == 1 else { throw failure() }
             try execute("COMMIT")
             let rows = try fetchRows()
@@ -259,7 +326,7 @@ final class GameLibrary: ObservableObject {
                     guard sqlite3_step(input) == SQLITE_DONE else { throw failure() }
                 }
             }
-            let insert = try prepare("INSERT OR IGNORE INTO games(id,fingerprint,pgn,white,black,event,game_date,result,plies,source,import_id,added) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)")
+            let insert = try prepare("INSERT OR IGNORE INTO games(id,fingerprint,pgn,white,black,event,game_date,result,plies,source,import_id,added,tags_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
             defer { sqlite3_finalize(insert) }
             let existing = try prepare("SELECT pgn FROM games WHERE fingerprint=?")
             defer { sqlite3_finalize(existing) }
@@ -281,7 +348,7 @@ final class GameLibrary: ObservableObject {
                 bind([UUID().uuidString, game.fingerprint, game.pgn, summary.tags["White"] ?? "White",
                       summary.tags["Black"] ?? "Black", summary.tags["Event"] ?? "?",
                       summary.tags["Date"] ?? "????.??.??", summary.result, String(summary.plies),
-                      game.source, game.importID ?? "", timestamp], to: insert)
+                      game.source, game.importID ?? "", timestamp, try Self.tagCacheData(summary.tags)], to: insert)
                 if game.importID == nil { sqlite3_bind_null(insert, 11) }
                 guard sqlite3_step(insert) == SQLITE_DONE else { throw failure() }
                 added += Int(sqlite3_changes(db))

@@ -53,6 +53,7 @@ struct ChessState: Equatable {
     private static let knightSteps = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
     private static let diagonalSteps = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
     private static let straightSteps = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+    private static let kingSteps = diagonalSteps + straightSteps
     private static let promotions: [PieceKind] = [.queen, .rook, .bishop, .knight]
     private static let fenCodes: [Character: UInt8] = [
         "K": 1, "Q": 2, "R": 3, "N": 4, "B": 5, "P": 6,
@@ -334,7 +335,7 @@ struct ChessState: Equatable {
             let x = file + dx, y = rank + dy
             if (0..<8).contains(x), (0..<8).contains(y), codes[y * 8 + x] == (white ? 4 : 10) { return true }
         }
-        for (dx, dy) in Self.diagonalSteps + Self.straightSteps {
+        for (dx, dy) in Self.kingSteps {
             var x = file + dx, y = rank + dy
             var distance = 1
             while (0..<8).contains(x) && (0..<8).contains(y) {
@@ -400,7 +401,7 @@ struct ChessState: Equatable {
                     if codes[to] == 0 || canCapture(codes[to]) { moves.append(ChessMove(from: from, to: to)) }
                 }
             case .bishop, .rook, .queen:
-                let directions = kind == .bishop ? Self.diagonalSteps : (kind == .rook ? Self.straightSteps : Self.diagonalSteps + Self.straightSteps)
+                let directions = kind == .bishop ? Self.diagonalSteps : (kind == .rook ? Self.straightSteps : Self.kingSteps)
                 for (dx, dy) in directions {
                     var x = file + dx, y = rank + dy
                     while (0..<8).contains(x) && (0..<8).contains(y) {
@@ -414,7 +415,7 @@ struct ChessState: Equatable {
                     }
                 }
             case .king:
-                for (dx, dy) in Self.diagonalSteps + Self.straightSteps {
+                for (dx, dy) in Self.kingSteps {
                     let x = file + dx, y = rank + dy
                     guard (0..<8).contains(x), (0..<8).contains(y) else { continue }
                     let to = y * 8 + x
@@ -425,12 +426,12 @@ struct ChessState: Equatable {
                 let rook: UInt8 = whiteToMove ? 3 : 9
                 if castlingRights & (whiteToMove ? 1 : 4) != 0,
                    codes[home + 3] == rook, codes[home + 1] == 0, codes[home + 2] == 0,
-                   !applyingUnchecked(ChessMove(from: home, to: home + 1)).isKingAttacked(white: whiteToMove) {
+                   !isAttacked(home + 1, byWhite: !whiteToMove) {
                     moves.append(ChessMove(from: home, to: home + 2))
                 }
                 if castlingRights & (whiteToMove ? 2 : 8) != 0,
                    codes[home - 4] == rook, codes[home - 1] == 0, codes[home - 2] == 0, codes[home - 3] == 0,
-                   !applyingUnchecked(ChessMove(from: home, to: home - 1)).isKingAttacked(white: whiteToMove) {
+                   !isAttacked(home - 1, byWhite: !whiteToMove) {
                     moves.append(ChessMove(from: home, to: home - 2))
                 }
             }

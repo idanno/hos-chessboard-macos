@@ -26,7 +26,7 @@ struct DropboxLibraryPane: View {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            Text("Keep a shared copy of your saved games on your Macs using the same Dropbox account.")
+            Text("Keep a shared copy of your saved games across your devices using the same Dropbox account.")
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {
                 Image(systemName: auth.isConnected ? "checkmark.circle.fill" : "person.crop.circle")
@@ -60,7 +60,7 @@ struct DropboxLibraryPane: View {
             if !auth.isConnected {
                 DisclosureGroup("Dropbox app setup", isExpanded: $showingSetup) {
                     VStack(alignment: .leading, spacing: 9) {
-                        Text("Use the same Dropbox app key on each Mac. Sign-in opens Dropbox in your browser.")
+                        Text("Use the same Dropbox app key on each device. Sign-in opens Dropbox in your browser.")
                             .font(.callout).foregroundStyle(.secondary)
                         TextField("Dropbox app key", text: $appKey)
                             .textFieldStyle(.roundedBorder)
@@ -75,7 +75,7 @@ struct DropboxLibraryPane: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(library.entries.count) saved games on this Mac").fontWeight(.medium)
+                Text("\(library.entries.count) saved games on this device").fontWeight(.medium)
                 Text("Merge adds games in both directions, skips exact duplicates, and keeps differing versions. Existing games and original PGN imports are preserved.")
                 Text("Save your current recording to the game library first to include it.")
                     .font(.callout).foregroundStyle(.secondary)
@@ -100,6 +100,12 @@ struct DropboxLibraryPane: View {
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
         }
-        .padding(24).frame(width: 570).foregroundStyle(boardInk)
+        .padding(24)
+        #if os(macOS)
+        .frame(width: 570)
+        #else
+        .frame(maxWidth: .infinity)
+        #endif
+        .foregroundStyle(boardInk)
     }
 }
