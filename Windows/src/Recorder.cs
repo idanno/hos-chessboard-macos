@@ -20,7 +20,7 @@ public sealed class Recorder
     public bool CanRedo => redo.Count > 0;
     public void SetPassive(bool passive) { Passive = passive; Pending = null; if (passive) { if (Game.Moves.Count > 0) Game.Observed = true; if (!ManualResult) { Game.Result = "*"; Reason = ""; } } }
     public void Synchronize() { NeedsSync = Armed; Pending = null; lastBoard = null; }
-    public string Status => Passive ? "Recording board moves." : !Armed ? "Set up the starting position to begin recording." : NeedsSync ? "Restore pieces to the recorded position before continuing." : Game.Result != "*" ? Reason : Observation;
+    public string Status => !Armed ? "Set up the starting position to begin recording." : NeedsSync ? "Restore pieces to the recorded position before continuing." : Game.Result != "*" ? Reason : Passive ? "Recording board moves." : Observation;
     public bool Observe(byte[] codes)
     {
         Pending = null; lastBoard = (byte[])codes.Clone();

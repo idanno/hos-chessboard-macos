@@ -29,6 +29,7 @@ public sealed class MainWindow : Window
     readonly DispatcherTimer settling = new() { Interval = TimeSpan.FromMilliseconds(450) };
     readonly Library library;
     Recorder recorder = new();
+    BoardOrientation hosOrientation = new();
     IBoard? transport; CancellationTokenSource? boardStop, ledStop; Task? boardTask;
     byte[]? physical, pending;
     int boardGeneration, cursor;
@@ -46,7 +47,7 @@ public sealed class MainWindow : Window
         Title = "HOS Board for Windows"; Width = 1220; Height = 850; MinWidth = 950; MinHeight = 720; WindowStartupLocation = WindowStartupLocation.CenterScreen; FontFamily = new FontFamily("Segoe UI"); FontSize = 14; Background = new SolidColorBrush(Color.FromRgb(247, 246, 242));
         Directory.CreateDirectory(Files.DataDirectory); library = new(Path.Combine(Files.DataDirectory, "games.sqlite"));
         string? loadError = null; try { if (File.Exists(sessionFile)) recorder = Recorder.Load(sessionFile); } catch (Exception e) { saveBlocked = true; loadError = "Your saved recording could not be opened. It has been preserved. " + e.Message; }
-        recorder.SetPassive(true); try { if (File.Exists(prefsFile)) { using var doc = JsonDocument.Parse(File.ReadAllText(prefsFile)); board.Flipped = doc.RootElement.GetProperty("flipped").GetBoolean(); connections.SelectedIndex = doc.RootElement.GetProperty("connection").GetInt32() == 1 ? 1 : 0; } } catch { }
+        recorder.SetPassive(true); try { if (File.Exists(prefsFile)) { using var doc = JsonDocument.Parse(File.ReadAllText(prefsFile)); board.Flipped = doc.RootElement.GetProperty("flipped").GetBoolean(); connections.SelectedIndex = doc.RootElement.GetProperty("connection").GetInt32() == 1 ? 1 : 0; if (doc.RootElement.TryGetProperty("hosReversed", out var orientation) && orientation.ValueKind is JsonValueKind.True or JsonValueKind.False) hosOrientation = new(orientation.GetBoolean()); } } catch { }
         BuildLayout(); sources.Items.Add("Live recording"); sources.SelectedIndex = 0;
         settling.Tick += (s, e) => { settling.Stop(); if (pending != null) Settled(pending); pending = null; };
         modes.SelectionChanged += (s, e) => { if (initializing) return; Pause(); settling.Stop(); pending = null; board.ResetMarks(); recorder.SetPassive(mode == "Display"); if (physical != null && !IsStudy && mode != "Performance") recorder.Observe(physical); Refresh(); };
@@ -92,7 +93,7 @@ public sealed class MainWindow : Window
     Button Btn(string title, Func<Task> action) { var b = new Button { Content = title, Margin = new(0, 0, 7, 6), Padding = new(11, 6, 11, 6) }; b.Click += async (s, e) => { b.IsEnabled = false; try { await action(); } catch (Exception ex) { Error(ex); } finally { b.IsEnabled = true; } }; return b; }
     void Guard(Action action) { try { action(); } catch (Exception e) { Error(e); } }
     void Error(Exception error) { status.Text = error.Message; MessageBox.Show(this, error.Message, "HOS Board", MessageBoxButton.OK, MessageBoxImage.Warning); }
-    void SavePrefs() => Guard(() => Files.Atomic(prefsFile, JsonSerializer.Serialize(new { flipped = board.Flipped, connection = connections.SelectedIndex })));
+    void SavePrefs() => Guard(() => Files.Atomic(prefsFile, JsonSerializer.Serialize(new { flipped = board.Flipped, connection = connections.SelectedIndex, hosReversed = hosOrientation.Reversed })));
     void Save() { if (saveBlocked) return; recorder.Save(sessionFile); }
     async Task Disconnect()
     {
@@ -108,7 +109,22 @@ public sealed class MainWindow : Window
             if (gen != boardGeneration) return; connectionLabel.Text = message; bool was = connected; connected = ready; if (!ready) { physical = null; pending = null; settling.Stop(); Pause(); } else if (!was) try { await boardSource.LedAsync(null); } catch (Exception e) { connectionLabel.Text = e.Message; }
             Refresh();
         });
-        boardSource.PositionReceived += codes => Dispatcher.BeginInvoke(() => { if (gen != boardGeneration || closing) return; var old = physical; physical = codes; if (old != null && old.SequenceEqual(codes)) return; board.InvalidateVisual(); pending = codes; settling.Stop(); if (boardSource.HasLeds) settling.Start(); else { pending = null; Settled(codes); } Refresh(); });
+        boardSource.PositionReceived += raw => Dispatcher.BeginInvoke(() =>
+        {
+            if (gen != boardGeneration || closing) return;
+            var codes = raw;
+            if (boardSource is HidBoard)
+            {
+                bool? previousOrientation = hosOrientation.Reversed;
+                codes = hosOrientation.Normalize(raw, Shown.Board);
+                if (hosOrientation.Reversed != previousOrientation) SavePrefs();
+            }
+            var old = physical; physical = codes;
+            if (old != null && old.SequenceEqual(codes)) return;
+            board.InvalidateVisual(); pending = codes; settling.Stop();
+            if (boardSource.HasLeds) settling.Start(); else { pending = null; Settled(codes); }
+            Refresh();
+        });
         boardTask = Task.Run(() => boardSource.RunAsync(boardStop.Token)); Refresh();
     }
     void Settled(byte[] codes)
@@ -117,7 +133,8 @@ public sealed class MainWindow : Window
         {
             if (mode == "Performance" && IsStudy && running) { var g = Study!; var next = Guidance.Observe(g, cursor, synchronized, codes); if (next.cursor != cursor) board.ResetMarks(); cursor = next.cursor; synchronized = next.synchronized; if (next.finished) Pause(); Refresh(); return; }
             if (IsStudy || mode == "Performance") return;
-            bool changed = recorder.Observe(codes); if (!changed && mode == "Analysis" && transport is ChessUpBoard) changed = recorder.Recover(codes, explicitly: false); if (changed) { Save(); board.ResetMarks(); }
+            bool wasArmed = recorder.Armed;
+            bool changed = recorder.Observe(codes); if (!changed && mode == "Analysis" && transport is ChessUpBoard) changed = recorder.Recover(codes, explicitly: false); if (changed || recorder.Armed != wasArmed) { Save(); board.ResetMarks(); }
             Refresh();
         }
         catch (Exception e) { Error(e); }
@@ -158,7 +175,7 @@ public sealed class MainWindow : Window
     void UpdateLights() { var squares = connected && transport?.HasLeds == true ? GuidanceSquares() : []; string next = string.Join(",", squares); if (next == lightKey) return; lightKey = next; ledStop?.Cancel(); ledStop?.Dispose(); ledStop = null; if (squares.Length == 0) { if (transport != null) _ = ClearLeds(); return; } ledStop = new(); _ = Flash(ledStop.Token, transport!); }
     async Task Flash(CancellationToken token, IBoard device)
     {
-        int index = 0; try { while (!token.IsCancellationRequested) { var squares = GuidanceSquares(); if (squares.Length > 0 && device.HasLeds) { await device.LedAsync(squares[index++ % squares.Length], token); await Task.Delay(350, token); await device.LedAsync(null, token); await Task.Delay(150, token); } else await Task.Delay(150, token); } }
+        int index = 0; try { while (!token.IsCancellationRequested) { var squares = GuidanceSquares(); if (squares.Length > 0 && device.HasLeds) { int square = squares[index++ % squares.Length]; await device.LedAsync(device is HidBoard ? hosOrientation.ToHardwareSquare(square) : square, token); await Task.Delay(350, token); await device.LedAsync(null, token); await Task.Delay(150, token); } else await Task.Delay(150, token); } }
         catch (OperationCanceledException) { }
         catch (Exception e) { connectionLabel.Text = e.Message; Pause(); }
         finally { try { await device.LedAsync(null); } catch { } }

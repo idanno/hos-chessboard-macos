@@ -1,6 +1,6 @@
 # HOS Board for Windows 11
 
-Windows 11 ARM64 and Intel/AMD x64 port of HOS Board, version 0.4.2. The original macOS application remains at the repository root. The interface and operating-system integrations have been rewritten in C#/.NET. Chess rules, recording semantics, protocol behavior, PGN format and the CBH reader are derived from the supplied source.
+Windows 11 ARM64 and Intel/AMD x64 port of HOS Board, version 0.4.3. The original macOS application remains at the repository root. The interface and operating-system integrations have been rewritten in C#/.NET. Chess rules, recording semantics, protocol behavior, PGN format and the CBH reader are derived from the supplied source.
 
 ## Run
 
@@ -9,6 +9,8 @@ Use **HOS-Board-ARM64** on an ARM Windows 11 PC, or **HOS-Board-x64** on an Inte
 These are portable builds. Recordings, SQLite library, preferences and encrypted Dropbox credentials are stored in the **Data** folder beside the executable. Back up this folder before replacing an installation. A new Data folder is created at first launch. Personal recordings and credentials are not part of this source tree.
 
 HOS Board keeps the computer and display awake while its window is open, including when minimized. Closing the app returns control to your usual Windows idle timers.
+
+HOS USB recognizes a complete starting or saved position with White at either end of the physical board. Recording, analysis, rehearsal and LEDs use the detected orientation, which is remembered between launches. **Flip board** changes only the on-screen view. The status line explains when recording is waiting for setup or synchronization.
 
 The app starts in Display. Select HOS USB or ChessUp Bluetooth and use Reconnect as needed. Only the selected transport runs. HOS uses the standard Windows HID driver, vendor 0925 / product 1010. No firmware update or replacement USB driver is performed.
 
@@ -33,9 +35,9 @@ For Dropbox, use the same app-folder app key and account as on the Mac, with fil
 
 ## Validation and remaining checks
 
-The validation folder contains machine-readable results. Both architectures pass 114 regression checks covering rules, recording, PGN, SQLite, cloud format, ChessUp decoding, CBH and Stockfish. Intel x64 execution was tested under Windows x64 emulation on the available ARM64 PC; a physical Intel PC has not been tested. Independent comparison with python-chess 1.11.2 matched 903 positions and 28,550 legal-move, SAN and successor-position cases.
+The validation folder contains machine-readable results. Both architectures pass 141 regression checks covering rules, recording, PGN, SQLite, cloud format, ChessUp decoding, CBH and Stockfish. Intel x64 execution was tested under Windows x64 emulation on the available ARM64 PC; a physical Intel PC has not been tested. Independent comparison with python-chess 1.11.2 matched 903 positions and 28,550 legal-move, SAN and successor-position cases.
 
-Live ARM64 HOS tests established USB input, recording of ten physical half-moves, autosave, restart/reconnect without duplicated moves, and Stockfish analysis. Windows LED writes succeeded, and the user confirmed e2/e3 flashing in turn. Automated sensor-frame tests cover castling for both colors and sides, every king/rook lift-and-place order, duplicate reports, ordinary moves, PGN/save reload, and Undo/Redo. A full physical replay of all special moves, ChessUp hardware, and an actual Dropbox account merge remain unverified on Windows.
+Live ARM64 HOS tests established USB input, recording of ten physical half-moves, autosave, restart/reconnect without duplicated moves, and Stockfish analysis. Windows LED writes succeeded, and the user confirmed e2/e3 flashing in turn. Automated sensor-frame tests cover castling for both colors and sides, every king/rook lift-and-place order, duplicate reports, ordinary moves, PGN/save reload, and Undo/Redo. On November 25, a USB reconnect restored piece detection and the live scoresheet/autosave correctly recorded White kingside and Black queenside castling. Physical testing of every remaining special-move case, ChessUp hardware, and an actual Dropbox account merge remain unverified on Windows.
 
 The original CBH reference PGNs contain two documented defects. Tests use the original project's corrections: compare the first 56 standard-result games in BielMTO and correct the reference-only "4. Qd2" typo to "14. Qd2". Original fixtures are unchanged.
 

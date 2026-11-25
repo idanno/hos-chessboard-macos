@@ -1,6 +1,6 @@
 {
   "architecture": "X64",
-  "passed": 114,
+  "passed": 141,
   "failed": 0,
   "checks": [
     {
@@ -433,6 +433,114 @@
     },
     {
       "name": "Guidance includes castling rook, en-passant capture and promotion squares",
+      "passed": true
+    },
+    {
+      "name": "HOS normal setup and opening in Display",
+      "passed": true
+    },
+    {
+      "name": "HOS normal setup and opening in Analysis",
+      "passed": true
+    },
+    {
+      "name": "HOS normal LED square mapping",
+      "passed": true
+    },
+    {
+      "name": "HOS normal orientation survives lifts and empty frames",
+      "passed": true
+    },
+    {
+      "name": "HOS rotated setup and opening in Display",
+      "passed": true
+    },
+    {
+      "name": "HOS rotated setup and opening in Analysis",
+      "passed": true
+    },
+    {
+      "name": "HOS rotated LED square mapping",
+      "passed": true
+    },
+    {
+      "name": "HOS rotated orientation survives lifts and empty frames",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White kingside Display rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White kingside Display king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White kingside Analysis rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White kingside Analysis king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White queenside Display rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White queenside Display king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White queenside Analysis rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS White queenside Analysis king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black kingside Display rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black kingside Display king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black kingside Analysis rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black kingside Analysis king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black queenside Display rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black queenside Display king-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black queenside Analysis rook-first castling",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Black queenside Analysis king-first castling",
+      "passed": true
+    },
+    {
+      "name": "HOS redetects saved position orientation after physically rotating the board",
+      "passed": true
+    },
+    {
+      "name": "Rotated HOS Performance setup, guidance and next move",
+      "passed": true
+    },
+    {
+      "name": "Display reports setup and synchronization before saying recording",
       "passed": true
     },
     {

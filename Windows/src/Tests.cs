@@ -122,6 +122,98 @@ public static class Tests
         Check("Performance requires setup and accepts only the exact next position", () => { var g = Game.Parse("1.e4 e5 2.Nf3 *")[0]; var step = Guidance.Observe(g, 0, false, g.States[1].Board); Assert(step.cursor == 0 && !step.synchronized); step = Guidance.Observe(g, 0, false, g.States[0].Board); Assert(step.synchronized); var lifted = (byte[])g.States[0].Board.Clone(); lifted[12] = 0; Assert(Guidance.Observe(g, 0, true, lifted).cursor == 0); Assert(Guidance.Observe(g, 0, true, g.States[2].Board).cursor == 0); Assert(Guidance.Observe(g, 0, true, g.States[1].Board).cursor == 1); Assert(g.Moves.Count == 3); });
         Check("Guidance includes castling rook, en-passant capture and promotion squares", () => { foreach (var (fen, uci, count) in new[] { ("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1", 4), ("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6", 3), ("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", "a7a8q", 2) }) { var s = Position.Parse(fen); var m = s.ParseMove(uci, true); var g = new Game { States = [s] }; g.Add(m, s.Apply(m), s.San(m)); Assert(Guidance.Analysis(s, s.Board, m).Length == count); Assert(Guidance.Analysis(s, s.Apply(m).Board, m).Length == 0); Assert(Guidance.Playback(g, 0, true, s.Board).Length == count); var partial = (byte[])s.Apply(m).Board.Clone(); if (m.Promotion != 0) partial[m.To] = 6; else partial[m.From] = s.Board[m.From]; Assert(!Guidance.Observe(g, 0, true, partial).finished); Assert(Guidance.Observe(g, 0, true, s.Apply(m).Board).finished); } });
 
+        foreach (bool reversed in new[] { false, true })
+        {
+            byte[] Raw(byte[] board) => reversed ? board.Reverse().ToArray() : (byte[])board.Clone();
+            foreach (bool passive in new[] { true, false })
+            Check($"HOS {(reversed ? "rotated" : "normal")} setup and opening in {(passive ? "Display" : "Analysis")}", () =>
+            {
+                var orientation = new BoardOrientation(); var r = new Recorder(); r.SetPassive(passive);
+                r.Observe(orientation.Normalize(Raw(Position.Initial.Board), r.State.Board));
+                Assert(orientation.Reversed == reversed && r.Armed && r.Game.Moves.Count == 0);
+                foreach (string uci in new[] { "e2e4", "e7e5", "g1f3", "b8c6" })
+                {
+                    var expected = r.State.Apply(r.State.ParseMove(uci, true));
+                    Assert(r.Observe(orientation.Normalize(Raw(expected.Board), r.State.Board)));
+                    Assert(r.State.Fen == expected.Fen && r.Game.Moves[^1].Move.Uci == uci);
+                }
+                Assert(Game.Parse(r.Game.Pgn)[0].Moves.Select(m => m.Move.Uci).SequenceEqual(new[] { "e2e4", "e7e5", "g1f3", "b8c6" }));
+                string saved = Path.Combine(temp, "oriented-game.json"); r.Save(saved); r = Recorder.Load(saved);
+                orientation = new BoardOrientation(orientation.Reversed);
+                r.Observe(orientation.Normalize(Raw(r.State.Board), r.State.Board));
+                Assert(!r.NeedsSync && r.Game.Moves.Count == 4);
+            });
+            Check($"HOS {(reversed ? "rotated" : "normal")} LED square mapping", () =>
+            {
+                var orientation = new BoardOrientation(reversed);
+                for (int square = 0; square < 64; square++)
+                {
+                    int hardware = reversed ? 63 - square : square;
+                    Assert(orientation.ToHardwareSquare(square) == hardware);
+                    byte[] raw = new byte[64]; raw[hardware] = 6;
+                    Assert(orientation.Normalize(raw, Position.Initial.Board)[square] == 6);
+                }
+            });
+            Check($"HOS {(reversed ? "rotated" : "normal")} orientation survives lifts and empty frames", () =>
+            {
+                var orientation = new BoardOrientation(reversed);
+                byte[] partial = Position.Initial.Board; partial[12] = 0;
+                Assert(orientation.Normalize(Raw(partial), Position.Initial.Board).SequenceEqual(partial));
+                orientation.Normalize(new byte[64], new byte[64]);
+                Assert(orientation.Reversed == reversed);
+                var fresh = new BoardOrientation(); fresh.Normalize(Raw(partial), Position.Initial.Board);
+                Assert(fresh.Reversed == null);
+            });
+        }
+        foreach (bool white in new[] { true, false })
+        foreach (bool kingSide in new[] { true, false })
+        foreach (bool passive in new[] { true, false })
+        foreach (bool rookFirst in new[] { true, false })
+        Check($"Rotated HOS {(white ? "White" : "Black")} {(kingSide ? "kingside" : "queenside")} {(passive ? "Display" : "Analysis")} {(rookFirst ? "rook" : "king")}-first castling", () =>
+        {
+            var initial = Position.Parse($"r3k2r/8/8/8/8/8/8/R3K2R {(white ? "w" : "b")} KQkq - 0 1");
+            var r = Recorder.FromGame(new Game { States = [initial] }); r.SetPassive(passive);
+            var orientation = new BoardOrientation(); r.Observe(orientation.Normalize(initial.Board.Reverse().ToArray(), r.State.Board));
+            Assert(orientation.Reversed == true);
+            int k = white ? 4 : 60, kt = k + (kingSide ? 2 : -2), rf = k + (kingSide ? 3 : -4), rt = (k + kt) / 2;
+            byte[] board = (byte[])initial.Board.Clone();
+            foreach (var move in rookFirst ? new[] { new Move(rf, rt), new Move(k, kt) } : new[] { new Move(k, kt), new Move(rf, rt) })
+            {
+                byte piece = board[move.From]; board[move.From] = 0;
+                r.Observe(orientation.Normalize(board.Reverse().ToArray(), r.State.Board));
+                board[move.To] = piece; r.Observe(orientation.Normalize(board.Reverse().ToArray(), r.State.Board));
+            }
+            Assert(r.Game.Moves.Count == 1 && r.Game.Moves[0].San == (kingSide ? "O-O" : "O-O-O"));
+            Assert(r.State.Fen == initial.Apply(new Move(k, kt)).Fen);
+            foreach (int square in new[] { k, kt, rf, rt }) Assert(orientation.ToHardwareSquare(square) == 63 - square);
+        });
+        Check("HOS redetects saved position orientation after physically rotating the board", () =>
+        {
+            var expected = Position.Initial; foreach (string san in new[] { "d4", "d5", "c4" }) expected = expected.Apply(expected.ParseMove(san));
+            var orientation = new BoardOrientation(false);
+            Assert(orientation.Normalize(expected.Board.Reverse().ToArray(), expected.Board).SequenceEqual(expected.Board));
+            Assert(orientation.Reversed == true);
+            Assert(orientation.Normalize(expected.Board, expected.Board).SequenceEqual(expected.Board));
+            Assert(orientation.Reversed == false);
+        });
+        Check("Rotated HOS Performance setup, guidance and next move", () =>
+        {
+            var game = Game.Parse("1.e4 e5 *")[0]; var orientation = new BoardOrientation();
+            var board = orientation.Normalize(game.States[0].Board.Reverse().ToArray(), game.States[0].Board);
+            var step = Guidance.Observe(game, 0, false, board); Assert(step.synchronized);
+            var leds = Guidance.Playback(game, 0, true, board).Select(orientation.ToHardwareSquare).Order().ToArray();
+            Assert(leds.SequenceEqual(new[] { 35, 51 }));
+            board = orientation.Normalize(game.States[1].Board.Reverse().ToArray(), game.States[0].Board);
+            Assert(Guidance.Observe(game, 0, true, board).cursor == 1);
+        });
+        Check("Display reports setup and synchronization before saying recording", () =>
+        {
+            var r = new Recorder(); Assert(r.Status == "Set up the starting position to begin recording.");
+            r.Observe(Position.Initial.Board); Assert(r.Status == "Recording board moves.");
+            r.Play(new Move(12, 28)); r.Undo(); Assert(r.Status == "Restore pieces to the recorded position before continuing.");
+            r.Observe(Position.Initial.Board); Assert(r.Status == "Recording board moves.");
+        });
+
         if (fixtures != null)
         {
             foreach (var path in Directory.EnumerateFiles(fixtures, "*.cbh", SearchOption.AllDirectories))

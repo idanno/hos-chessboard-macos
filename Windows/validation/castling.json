@@ -51,5 +51,13 @@
       "failed": 0
     }
   },
-  "physicalCastlingReplay": "Not performed; regression tests feed decoded board frames into the production recorder."
+  "physicalCastlingReplay": {
+    "date": "2026-11-25",
+    "architecture": "ARM64",
+    "verified": [
+      "White kingside O-O",
+      "Black queenside O-O-O"
+    ],
+    "evidence": "Live HOS USB scoresheet and autosave both contained one move for each castle in a 14-half-move recording."
+  }
 }

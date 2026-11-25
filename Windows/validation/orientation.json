@@ -1,0 +1,28 @@
+{
+  "version": "0.4.3",
+  "date": "2026-11-25",
+  "changes": [
+    "Detect normal or 180-degree HOS orientation from a complete expected board position",
+    "Normalize incoming squares before recording, analysis and performance",
+    "Map LED destinations back to physical squares",
+    "Remember HOS orientation independently of the display Flip board preference",
+    "Show setup/synchronization requirements in Display mode",
+    "Save the recording when the initial setup is recognized"
+  ],
+  "results": {
+    "arm64": {
+      "passed": 141,
+      "failed": 0,
+      "execution": "native ARM64"
+    },
+    "x64": {
+      "passed": 141,
+      "failed": 0,
+      "execution": "x64 emulation on ARM64"
+    }
+  },
+  "testNotes": [
+    "The first x64 run had one access-denied error replacing an isolated test save file. The unchanged build passed all 141 checks on rerun."
+  ],
+  "physicalConnection": "USB initially delivered only empty-square reports. Piece detection and live recording resumed after the user reconnected USB."
+}
