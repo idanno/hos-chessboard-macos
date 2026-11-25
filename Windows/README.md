@@ -1,6 +1,6 @@
 # HOS Board for Windows 11
 
-Windows 11 ARM64 and Intel/AMD x64 port of HOS Board, version 0.4.1. The original macOS application remains at the repository root. The interface and operating-system integrations have been rewritten in C#/.NET. Chess rules, recording semantics, protocol behavior, PGN format and the CBH reader are derived from the supplied source.
+Windows 11 ARM64 and Intel/AMD x64 port of HOS Board, version 0.4.2. The original macOS application remains at the repository root. The interface and operating-system integrations have been rewritten in C#/.NET. Chess rules, recording semantics, protocol behavior, PGN format and the CBH reader are derived from the supplied source.
 
 ## Run
 
@@ -23,6 +23,8 @@ The app starts in Display. Select HOS USB or ChessUp Bluetooth and use Reconnect
 - Classic CBH: native libcbh converter with all seven companion files; up to 256 MB / 5,000 games. Other ChessBase formats require export to PGN or classic CBH.
 - Dropbox: manual additive merge compatible with the Mac format at /games-library-v1.json, OAuth PKCE, Windows DPAPI credential protection, content hashes and revision-conflict retries.
 
+Kingside and queenside castling are recorded as one O-O or O-O-O move for either color. In Display, moving the king or rook first may briefly show that piece move; placing the other piece combines it into castling. Analysis waits for the complete position, or lets you confirm an ordinary rook or king move.
+
 Use the **Open** selector to switch between live recording and study games. **Study recording** opens an independent review copy. Right-drag draws a green arrow; Shift-right-drag draws red. Arrows clear after moves/navigation. Arrow keys navigate in Analysis/Performance unless a text field or dialog is active. Ctrl+N archives the previous recording and starts another game.
 
 After Undo or returning from study, restore the physical board to the recorded position before recording resumes. Display does not arbitrate chess rules or announce automatic results. The program does not provide chess clocks, an engine opponent, online play or firmware updates.
@@ -31,9 +33,9 @@ For Dropbox, use the same app-folder app key and account as on the Mac, with fil
 
 ## Validation and remaining checks
 
-The validation folder contains machine-readable results. Both architectures run regression checks covering rules, recording, PGN, SQLite, cloud format, ChessUp decoding, CBH and Stockfish. Intel x64 execution was tested under Windows x64 emulation on the available ARM64 PC; a physical Intel PC has not been tested. Independent comparison with python-chess 1.11.2 matched 903 positions and 28,550 legal-move, SAN and successor-position cases.
+The validation folder contains machine-readable results. Both architectures pass 114 regression checks covering rules, recording, PGN, SQLite, cloud format, ChessUp decoding, CBH and Stockfish. Intel x64 execution was tested under Windows x64 emulation on the available ARM64 PC; a physical Intel PC has not been tested. Independent comparison with python-chess 1.11.2 matched 903 positions and 28,550 legal-move, SAN and successor-position cases.
 
-Live ARM64 HOS tests established USB input, recording of ten physical half-moves, autosave, restart/reconnect without duplicated moves, and Stockfish analysis. Windows LED writes succeeded, and the user confirmed e2/e3 flashing in turn. A full physical replay of all special moves, ChessUp hardware, and an actual Dropbox account merge remain unverified on Windows.
+Live ARM64 HOS tests established USB input, recording of ten physical half-moves, autosave, restart/reconnect without duplicated moves, and Stockfish analysis. Windows LED writes succeeded, and the user confirmed e2/e3 flashing in turn. Automated sensor-frame tests cover castling for both colors and sides, every king/rook lift-and-place order, duplicate reports, ordinary moves, PGN/save reload, and Undo/Redo. A full physical replay of all special moves, ChessUp hardware, and an actual Dropbox account merge remain unverified on Windows.
 
 The original CBH reference PGNs contain two documented defects. Tests use the original project's corrections: compare the first 56 standard-result games in BielMTO and correct the reference-only "4. Qd2" typo to "14. Qd2". Original fixtures are unchanged.
 

@@ -30,6 +30,7 @@ public sealed class Recorder
         if (NeedsSync || Game.Result != "*") return false;
         if (Passive)
         {
+            if (CompleteObservedCastle(codes)) return true;
             if (Game.Moves.Count > 0) { var diff = Enumerable.Range(0, 64).Where(i => State.Board[i] != codes[i]).ToArray(); var last = Game.Moves[^1]; if (diff.Length == 1 && diff[0] == last.Move.To && Position.Kind(State.Board[diff[0]]) == 6) { var replacement = Game.States[^2].ObservedTransfer(codes); if (replacement != null) { Game.Moves.RemoveAt(Game.Moves.Count - 1); Game.States.RemoveAt(Game.States.Count - 1); CommitObserved(replacement.Value); return true; } } }
             var t = State.ObservedTransfer(codes); if (t == null) return false; CommitObserved(t.Value); return true;
         }
@@ -42,6 +43,23 @@ public sealed class Recorder
             Commit(m); return true;
         }
         Observation = candidates.Any(c => Intermediate(codes, c.move, c.next)) ? "Finish the move on the board." : "Position does not match a legal move. Finish the move or restore the pieces."; return false;
+    }
+    bool CompleteObservedCastle(byte[] codes)
+    {
+        // A settled king-only or rook-only frame is already recorded in Display mode.
+        // When the other piece arrives, replace that component with the whole castle.
+        if (Game.Moves.Count == 0) return false;
+        var before = Game.States[^2]; var transfer = before.ObservedTransfer(codes);
+        if (transfer is not { } castle || castle.notation is not ("O-O" or "O-O-O")) return false;
+        int kingFrom = castle.move.From, kingTo = castle.move.To;
+        if (kingFrom != (before.Board[kingFrom] <= 6 ? 4 : 60) || !before.Apply(castle.move).Board.SequenceEqual(codes)) return false;
+        int rookFrom = kingFrom + (kingTo > kingFrom ? 3 : -4), rookTo = (kingFrom + kingTo) / 2;
+        var last = Game.Moves[^1].Move;
+        if (last != castle.move && last != new Move(rookFrom, rookTo)) return false;
+        byte[] partial = (byte[])before.Board.Clone(); partial[last.To] = partial[last.From]; partial[last.From] = 0;
+        if (!partial.SequenceEqual(State.Board)) return false;
+        Game.Moves.RemoveAt(Game.Moves.Count - 1); Game.States.RemoveAt(Game.States.Count - 1);
+        CommitObserved(castle); return true;
     }
     bool Intermediate(byte[] b, Move m, Position next)
     {

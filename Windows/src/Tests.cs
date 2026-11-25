@@ -21,7 +21,92 @@ public static class Tests
         Check("Display accepts out-of-turn observed transfer without adjudication", () => { var r = new Recorder(); r.Observe(Position.Initial.Board); var b = (byte[])r.State.Board.Clone(); b[40] = b[48]; b[48] = 0; Assert(r.Observe(b)); Assert(r.Game.Result == "*"); Assert(r.Game.Observed); Assert(r.Game.Moves[^1].San == "a6"); Assert(Game.Parse(r.Game.Pgn)[0].States[^1].Fen == r.State.Fen); });
         Check("Lift alone does not record", () => { var r = new Recorder(); r.Observe(Position.Initial.Board); var b = (byte[])r.State.Board.Clone(); b[12] = 0; Assert(!r.Observe(b)); Assert(r.Game.Moves.Count == 0); });
         Check("Display promotion completes one record", () => { var g = new Game { States = [Position.Parse("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")] }; var r = Recorder.FromGame(g); r.SetPassive(true); r.Observe(g.States[0].Board); byte[] b = (byte[])r.State.Board.Clone(); b[56] = 6; b[48] = 0; Assert(r.Observe(b)); b[56] = 2; Assert(r.Observe(b)); Assert(r.Game.Moves.Count == 1); Assert(r.Game.Moves[0].San == "a8=Q"); });
-        Check("Analysis rook-first castling awaits confirmation", () => { var g = new Game { States = [Position.Parse("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")] }; var r = Recorder.FromGame(g); r.SetPassive(false); r.Observe(r.State.Board); var b = r.State.Apply(r.State.ParseMove("Rf1")).Board; Assert(!r.Observe(b)); Assert(r.Pending != null); Assert(r.Confirm()); Assert(r.Game.Moves.Count == 1); });
+        // Feed the recorder real HID-shaped intermediate frames, not only final positions.
+        foreach (bool passive in new[] { true, false })
+        foreach (bool white in new[] { true, false })
+        foreach (bool kingSide in new[] { true, false })
+        {
+            string label = $"{(passive ? "Display" : "Analysis")} {(white ? "White" : "Black")} {(kingSide ? "kingside" : "queenside")} castling";
+            var initial = Position.Parse($"r3k2r/8/8/8/8/8/8/R3K2R {(white ? "w" : "b")} KQkq - 7 12");
+            int kingFrom = white ? 4 : 60, kingTo = kingFrom + (kingSide ? 2 : -2);
+            int rookFrom = kingFrom + (kingSide ? 3 : -4), rookTo = kingFrom + (kingSide ? 1 : -1);
+            var castle = new Move(kingFrom, kingTo); var expected = initial.Apply(castle);
+            string san = kingSide ? "O-O" : "O-O-O";
+            // 0/1 lift/place the king; 2/3 lift/place the rook. All six physical orders.
+            foreach (int[] order in new int[][] { [0, 1, 2, 3], [2, 3, 0, 1], [0, 2, 1, 3], [0, 2, 3, 1], [2, 0, 1, 3], [2, 0, 3, 1], [] })
+            Check(label + " frames " + (order.Length == 0 ? "combined" : string.Join("", order)), () =>
+            {
+                Assert(initial.LegalMoves().Contains(castle));
+                var r = Recorder.FromGame(new Game { States = [initial] }); r.SetPassive(passive); r.Observe(initial.Board);
+                byte[] board = (byte[])initial.Board.Clone();
+                if (order.Length == 0) Assert(r.Observe(expected.Board));
+                for (int i = 0; i < order.Length; i++)
+                {
+                    switch (order[i])
+                    {
+                        case 0: board[kingFrom] = 0; break;
+                        case 1: board[kingTo] = initial.Board[kingFrom]; break;
+                        case 2: board[rookFrom] = 0; break;
+                        case 3: board[rookTo] = initial.Board[rookFrom]; break;
+                    }
+                    byte[] raw = Enumerable.Range(0, 32).Select(n => (byte)(board[2 * n] | (board[2 * n + 1] << 4))).ToArray();
+                    var decoded = Position.DecodeHid(raw)!;
+                    r.Observe(decoded);
+                    Assert(!r.Observe(decoded), "Repeated sensor frame changed the recording");
+                    if (!passive && i < order.Length - 1) Assert(r.Game.Moves.Count == 0, "Recorded an unfinished castle");
+                }
+                Assert(r.Game.Moves.Count == 1, $"Expected one castle, found {r.Game.Moves.Count} moves");
+                Assert(r.Game.Moves[0].Move == castle && r.Game.Moves[0].San == san);
+                Assert(r.Game.Moves[0].White == white && r.Game.Moves[0].Number == 12);
+                Assert(r.State.Fen == expected.Fen, "Castling counters, turn or rights differ");
+                Assert(r.Pending == null);
+                var imported = Game.Parse(r.Game.Pgn)[0];
+                Assert(imported.Moves.Single().San == san && imported.States[^1].Fen == expected.Fen);
+                string saved = Path.Combine(temp, "castle.json"); r.Save(saved); var restored = Recorder.Load(saved);
+                Assert(restored.Game.Moves.Single().San == san && restored.State.Fen == expected.Fen);
+                Assert(r.Undo() && r.Game.Moves.Count == 0 && r.State.Fen == initial.Fen);
+                Assert(r.Redo() && r.Game.Moves.Single().San == san && r.State.Fen == expected.Fen);
+            });
+            foreach (var ordinary in new[] { new Move(rookFrom, rookTo), new Move(kingFrom, rookTo) })
+            Check(label + " preserves ordinary " + ordinary.Uci, () =>
+            {
+                var r = Recorder.FromGame(new Game { States = [initial] }); r.SetPassive(passive); r.Observe(initial.Board);
+                var next = initial.Apply(ordinary);
+                if (passive) Assert(r.Observe(next.Board));
+                else { Assert(!r.Observe(next.Board) && r.Pending == ordinary); Assert(r.Confirm()); }
+                Assert(r.Game.Moves.Single().Move == ordinary);
+                var reply = r.State.ParseMove(white ? "e8e7" : "e1e2", true);
+                Assert(r.Observe(r.State.Apply(reply).Board));
+                Assert(r.Game.Moves.Count == 2 && r.Game.Moves[0].Move == ordinary);
+            });
+            if (passive)
+            foreach (var component in new[] { new Move(kingFrom, kingTo), new Move(rookFrom, rookTo) })
+            Check(label + " resumes after saving " + component.Uci, () =>
+            {
+                var r = Recorder.FromGame(new Game { States = [initial] }); r.Observe(initial.Board);
+                byte[] half = (byte[])initial.Board.Clone(); half[component.To] = half[component.From]; half[component.From] = 0;
+                Assert(r.Observe(half)); string saved = Path.Combine(temp, "partial-castle.json"); r.Save(saved);
+                r = Recorder.Load(saved); r.Observe(half);
+                Assert(r.Observe(expected.Board));
+                Assert(r.Game.Moves.Count == 1 && r.Game.Moves[0].San == san && r.State.Fen == expected.Fen);
+            });
+        }
+        Check("Analysis rejects castling out of, through or into check and without rights", () =>
+        {
+            foreach (string placement in new[] { "k3r3", "k4r2", "k5r1", "k2r4", "k1r5" })
+            {
+                var s = Position.Parse($"{placement}/8/8/8/8/8/8/R3K2R w KQ - 0 1");
+                var castle = new Move(4, placement is "k2r4" or "k1r5" ? 2 : 6);
+                var r = Recorder.FromGame(new Game { States = [s] }); r.SetPassive(false); r.Observe(s.Board);
+                Assert(!s.LegalMoves().Contains(castle)); Assert(!r.Observe(s.Apply(castle).Board)); Assert(r.Game.Moves.Count == 0);
+            }
+            foreach (string turn in new[] { "w", "b" })
+            {
+                var s = Position.Parse($"r3k2r/8/8/8/8/8/8/R3K2R {turn} - - 0 1");
+                int home = turn == "w" ? 4 : 60;
+                Assert(!s.LegalMoves().Any(m => m.From == home && Math.Abs(m.To - m.From) == 2));
+            }
+        });
         Check("Undo synchronization prevents immediate hardware redo", () => { var r = new Recorder(); r.SetPassive(false); Assert(r.Play(r.State.ParseMove("e4"))); var moved = r.State.Board; Assert(r.Undo()); Assert(!r.Observe(moved)); Assert(r.Game.Moves.Count == 0); r.Observe(Position.Initial.Board); Assert(r.Observe(moved)); Assert(r.Game.Moves.Count == 1); });
         Check("Manual result Undo/Redo preserves moves", () => { var r = new Recorder(); r.Play(new(12, 28)); r.Finish("1-0"); Assert(r.Undo()); Assert(r.Game.Moves.Count == 1 && r.Game.Result == "*"); Assert(r.Redo()); Assert(r.Game.Result == "1-0"); });
         Check("Recovery finds unique two-ply gap", () => { var r = new Recorder(); r.SetPassive(false); r.Observe(Position.Initial.Board); var s = Position.Initial; foreach (string uci in new[] { "e2e4", "e7e5" }) s = s.Apply(s.ParseMove(uci, true)); Assert(r.Recover(s.Board)); Assert(r.Game.Moves.Count == 2); });

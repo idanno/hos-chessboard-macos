@@ -1,0 +1,55 @@
+{
+  "version": "0.4.2",
+  "date": "2026-11-25",
+  "issue": "Display committed a settled king or rook transfer before castling finished, producing two moves.",
+  "fix": "Replace the immediately preceding component transfer with one complete castle when the other piece reaches its castling square.",
+  "baseline": {
+    "passed": 98,
+    "failed": 16,
+    "failures": [
+      "Display White kingside castling frames 0123",
+      "Display White kingside castling frames 2301",
+      "Display White kingside castling resumes after saving e1g1",
+      "Display White kingside castling resumes after saving h1f1",
+      "Display White queenside castling frames 0123",
+      "Display White queenside castling frames 2301",
+      "Display White queenside castling resumes after saving e1c1",
+      "Display White queenside castling resumes after saving a1d1",
+      "Display Black kingside castling frames 0123",
+      "Display Black kingside castling frames 2301",
+      "Display Black kingside castling resumes after saving e8g8",
+      "Display Black kingside castling resumes after saving h8f8",
+      "Display Black queenside castling frames 0123",
+      "Display Black queenside castling frames 2301",
+      "Display Black queenside castling resumes after saving e8c8",
+      "Display Black queenside castling resumes after saving a8d8"
+    ]
+  },
+  "coverage": [
+    "Display and Analysis",
+    "White and Black",
+    "Kingside and queenside",
+    "All six lift/place orders and a combined final frame",
+    "Repeated HID-shaped sensor frames",
+    "Single move, correct SAN, turn, move numbers and castling rights",
+    "PGN round trip, autosave reload and Undo/Redo",
+    "Resume partial castling after autosave reload",
+    "Ordinary rook and king moves remain distinct",
+    "Analysis rejects castling out of, through or into check or without rights"
+  ],
+  "execution": {
+    "arm64": "Native Windows 11 ARM64",
+    "x64": "Windows x64 emulation on ARM64"
+  },
+  "results": {
+    "arm64": {
+      "passed": 114,
+      "failed": 0
+    },
+    "x64": {
+      "passed": 114,
+      "failed": 0
+    }
+  },
+  "physicalCastlingReplay": "Not performed; regression tests feed decoded board frames into the production recorder."
+}

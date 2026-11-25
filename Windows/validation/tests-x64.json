@@ -1,6 +1,6 @@
 {
   "architecture": "X64",
-  "passed": 34,
+  "passed": 114,
   "failed": 0,
   "checks": [
     {
@@ -60,7 +60,327 @@
       "passed": true
     },
     {
-      "name": "Analysis rook-first castling awaits confirmation",
+      "name": "Display White kingside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling preserves ordinary h1f1",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling preserves ordinary e1f1",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling resumes after saving e1g1",
+      "passed": true
+    },
+    {
+      "name": "Display White kingside castling resumes after saving h1f1",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling preserves ordinary a1d1",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling preserves ordinary e1d1",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling resumes after saving e1c1",
+      "passed": true
+    },
+    {
+      "name": "Display White queenside castling resumes after saving a1d1",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling preserves ordinary h8f8",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling preserves ordinary e8f8",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling resumes after saving e8g8",
+      "passed": true
+    },
+    {
+      "name": "Display Black kingside castling resumes after saving h8f8",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling preserves ordinary a8d8",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling preserves ordinary e8d8",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling resumes after saving e8c8",
+      "passed": true
+    },
+    {
+      "name": "Display Black queenside castling resumes after saving a8d8",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling preserves ordinary h1f1",
+      "passed": true
+    },
+    {
+      "name": "Analysis White kingside castling preserves ordinary e1f1",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling preserves ordinary a1d1",
+      "passed": true
+    },
+    {
+      "name": "Analysis White queenside castling preserves ordinary e1d1",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling preserves ordinary h8f8",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black kingside castling preserves ordinary e8f8",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames 0123",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames 2301",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames 0213",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames 0231",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames 2013",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames 2031",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling frames combined",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling preserves ordinary a8d8",
+      "passed": true
+    },
+    {
+      "name": "Analysis Black queenside castling preserves ordinary e8d8",
+      "passed": true
+    },
+    {
+      "name": "Analysis rejects castling out of, through or into check and without rights",
       "passed": true
     },
     {
