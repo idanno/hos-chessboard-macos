@@ -387,7 +387,7 @@ struct Scoresheet: View {
     }
     @ViewBuilder private func cell(_ record: RecordedMove?) -> some View {
         if let record {
-            let text = hideRuleMarkers ? record.san.replacingOccurrences(of: "+", with: "").replacingOccurrences(of: "#", with: "") : record.san
+            let text = hideRuleMarkers ? record.displaySAN : record.san
             Button { select?(record.ply) } label: {
                 Text(text).font(.system(size: 17, weight: selectedPly == record.ply ? .semibold : .regular, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 7)

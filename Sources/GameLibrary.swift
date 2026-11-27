@@ -236,7 +236,11 @@ final class GameLibrary: ObservableObject {
         defer { sqlite3_finalize(stmt) }
         bind([id], to: stmt)
         guard sqlite3_step(stmt) == SQLITE_ROW else { throw LibraryError(message: "The selected game could not be found.") }
-        return text(stmt, 0)
+        let stored = text(stmt, 0)
+        if !originalImport && stored.contains("[HOSPositions \"") {
+            return try PGNGame.parse(stored)[0].pgn
+        }
+        return stored
     }
     /// Update the same row and all searchable summary fields atomically. Keep
     /// the original imported source unchanged for archival export.

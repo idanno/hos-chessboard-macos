@@ -68,6 +68,9 @@ struct RecordedMove: Codable, Equatable, Identifiable {
     let uci: String
     let fenAfter: String
     var id: Int { ply }
+    var displaySAN: String {
+        san.last == "+" || san.last == "#" ? String(san.dropLast()) : san
+    }
 }
 
 enum SensorResult: Equatable {
@@ -512,7 +515,7 @@ struct GameRecorder {
             } else if index == 0 || history[index - 1].moveNumber != record.moveNumber {
                 words.append("\(record.moveNumber)...")
             }
-            words.append(observationOnly ? record.san.replacingOccurrences(of: "+", with: "").replacingOccurrences(of: "#", with: "") : record.san)
+            words.append(record.san)
         }
         words.append(result.rawValue)
         return words.joined(separator: " ")
@@ -558,15 +561,11 @@ struct GameRecorder {
                 guard let next = ChessState(fen: fen, observed: true),
                       let transfer = recorder.state.observedTransfer(to: next.codes), transfer.next == next,
                       transfer.move.uci == uci else { throw GameRestoreError.inconsistentGame }
-                let notation = saved.notations?[index] ?? transfer.notation
-                if notation != transfer.notation {
-                    let legalMoves = recorder.state.legalMoves
-                    guard legalMoves.contains(transfer.move),
-                          recorder.state.san(for: transfer.move, legalMoves: legalMoves) == notation else {
-                        throw GameRestoreError.inconsistentGame
-                    }
+                if let notation = saved.notations?[index],
+                   notation != transfer.notation && notation != transfer.explicitNotation {
+                    throw GameRestoreError.inconsistentGame
                 }
-                recorder.commitObservation((transfer.move, transfer.next, notation))
+                recorder.commitObservation(transfer)
             }
         }
         recorder.observationOnly = saved.observationOnly ?? (saved.version == 2)
@@ -618,7 +617,7 @@ struct GameRecorder {
         observation = .recorded(record)
     }
 
-    private mutating func commitObservation(_ transfer: (move: ChessMove, next: ChessState, notation: String)) {
+    private mutating func commitObservation(_ transfer: ObservedTransfer) {
         redoEntries.removeAll()
         containsObservations = true
         let record = RecordedMove(ply: history.count + 1, moveNumber: state.fullmoveNumber,
@@ -708,10 +707,18 @@ struct GameRecorder {
     }
 }
 
+struct ObservedTransfer {
+    let move: ChessMove
+    let next: ChessState
+    // Older Display recordings used the explicit spelling even for legal moves.
+    let explicitNotation: String
+    let notation: String
+}
+
 extension ChessState {
-    /// Identify completed physical transfers without consulting chess legality.
+    /// Identify completed physical transfers independently of chess legality.
     /// A lift alone has no destination and is not a completed move.
-    func observedTransfer(to board: [UInt8]) -> (move: ChessMove, next: ChessState, notation: String)? {
+    func observedTransfer(to board: [UInt8]) -> ObservedTransfer? {
         guard board.count == 64, board.allSatisfy({ $0 <= 12 }) else { return nil }
         let changed = (0..<64).filter { codes[$0] != board[$0] }
         let arrivals = changed.filter { board[$0] != 0 }
@@ -758,6 +765,11 @@ extension ChessState {
         let next = ChessState(codes: board, whiteToMove: !piece.isWhite, castlingRights: rights,
                               enPassantTarget: ep, halfmoveClock: piece.kind == .pawn || capture ? 0 : halfmoveClock + 1,
                               fullmoveNumber: fullmoveNumber + (piece.isWhite ? 0 : 1))
-        return (move, next, notation)
+        // A king moving two squares without its rook, for example, can have
+        // the same coordinates as a legal castle but a different final board.
+        let legal = legalMoves
+        let matchesLegalMove = legal.contains(move) && applying(move).codes == board
+        return ObservedTransfer(move: move, next: next, explicitNotation: notation,
+                                notation: matchesLegalMove ? san(for: move, legalMoves: legal) : notation)
     }
 }

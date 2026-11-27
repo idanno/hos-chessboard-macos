@@ -90,8 +90,8 @@ struct PGNGame: Identifiable {
         return tags
     }
 
-    static func parse(_ text: String) throws -> [PGNGame] {
-        var parser = PGNParser(text)
+    static func parse(_ text: String, preserveObservedSpelling: Bool = false) throws -> [PGNGame] {
+        var parser = PGNParser(text, preserveObservedSpelling: preserveObservedSpelling)
         return try parser.parse()
     }
 
@@ -127,7 +127,12 @@ private struct PGNParser {
     private var numberBeforePeriods = false
     private var observedPositions: [String]? = nil
 
-    init(_ text: String) { lexer = PGNLexer(text) }
+    private let preserveObservedSpelling: Bool
+
+    init(_ text: String, preserveObservedSpelling: Bool) {
+        lexer = PGNLexer(text)
+        self.preserveObservedSpelling = preserveObservedSpelling
+    }
 
     mutating func parse() throws -> [PGNGame] {
         while let token = try nextToken() {
@@ -266,12 +271,12 @@ private struct PGNParser {
                   let transfer = state.observedTransfer(to: next.codes), next == transfer.next else {
                 throw error("Invalid recorded transfer.", at: line)
             }
-            let usual = state.legalMoves.contains(transfer.move) ? Self.normalizedSAN(state.san(for: transfer.move)) : nil
-            guard normalized == transfer.notation || normalized == usual else {
+            guard normalized == transfer.explicitNotation || normalized == Self.normalizedSAN(transfer.notation) else {
                 throw error("Move text does not match recorded transfer.", at: line)
             }
             records.append(RecordedMove(ply: moves.count + 1, moveNumber: state.fullmoveNumber,
-                                        isWhite: state.codes[transfer.move.from] <= 6, san: word,
+                                        isWhite: state.codes[transfer.move.from] <= 6,
+                                        san: preserveObservedSpelling ? word : transfer.notation,
                                         uci: transfer.move.uci, fenAfter: next.fen))
             moves.append(transfer.move); states.append(next)
             return

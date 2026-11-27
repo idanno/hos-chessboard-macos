@@ -89,6 +89,21 @@ import SQLite3
         let observedDocument = try CloudLibrarySnapshot.decode(observed.cloudSnapshot().encoded())
         check(try PGNGame.parse(observedDocument.games[0].pgn)[0].states.last == recorder.state, "Display-mode observations survive cloud serialization")
 
+        var opening = GameRecorder()
+        opening.setObservationOnly(true)
+        _ = opening.play(opening.state.move(uci: "g1f3")!)
+        let shortPGN = try PGNGame.parse(opening.pgn)[0].pgn
+        let oldPGN = shortPGN.replacingOccurrences(of: "1. Nf3 *", with: "1. Ng1f3 *")
+        let oldID = GameLibrary.fingerprint(oldPGN)
+        let oldSnapshot = CloudLibrarySnapshot(games: [CloudGame(fingerprint: oldID, pgn: oldPGN, source: "Older Mac", importID: oldID)],
+                                               imports: [CloudImport(id: oldID, name: "Recording", originalPGN: oldPGN)])
+        let legacy = GameLibrary(url: temp.appendingPathComponent("legacy.sqlite"))
+        check(try legacy.mergeCloudSnapshot(CloudLibrarySnapshot.decode(oldSnapshot.encoded())) == 1, "Sync accepts older Display spelling")
+        let localID = legacy.entries[0].id
+        check(try legacy.pgn(id: localID) == shortPGN, "Library exports short SAN for an older recording")
+        check(try legacy.pgn(id: localID, originalImport: true) == oldPGN, "Archived original keeps its recorded spelling")
+        check(try legacy.cloudSnapshot().encoded() == oldSnapshot.encoded(), "Sync preserves the older recording's content identity")
+
         let sameImport = union.imports[0]
         let renamedImport = CloudImport(id: sameImport.id, name: "AAA", originalPGN: sameImport.originalPGN)
         let importNames = try CloudLibrarySnapshot(imports: [sameImport]).merged(with: CloudLibrarySnapshot(imports: [renamedImport]))

@@ -161,7 +161,8 @@ struct CloudLibrarySnapshot: Codable, Equatable {
                     throw CloudLibraryError(message: "A game is missing its original import. No games were changed.")
                 }
                 let parsed: [PGNGame]
-                do { parsed = try PGNGame.parse(game.pgn) }
+                // Fingerprints include the exact validated spelling in older Display recordings.
+                do { parsed = try PGNGame.parse(game.pgn, preserveObservedSpelling: true) }
                 catch { throw CloudLibraryError(message: "A game is invalid: \(error.localizedDescription)") }
                 guard parsed.count == 1, let parsedGame = parsed.first, parsedGame.pgn == game.pgn else {
                     throw CloudLibraryError(message: "A Dropbox game is not in the supported canonical PGN format. No games were changed.")
